@@ -12,6 +12,7 @@
         <relativePath/>
     </parent>
 
+    <!-- 项目信息 -->
     <groupId>com.minehub</groupId>              <!-- 项目组织标识 -->
     <artifactId>backend</artifactId>            <!-- 项目构件标识 -->
     <version>${revision}</version>              <!-- 项目版本 -->
@@ -24,6 +25,7 @@
         <revision>1.0.0-SNAPSHOT</revision>
         <tomcat.version>11.0.30</tomcat.version>
         <jackson-bom.version>3.1.10</jackson-bom.version>
+        <mybatis-plus.version>3.5.19</mybatis-plus.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>
@@ -46,6 +48,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-websocket</artifactId>
+        </dependency>
+
+        <!-- MyBatis-Plus Spring Boot 4 数据访问支持 -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
+            <version>${mybatis-plus.version}</version>
         </dependency>
 
         <!-- SQLite 数据库驱动, 仅运行时需要 -->

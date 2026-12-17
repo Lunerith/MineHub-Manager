@@ -14,8 +14,11 @@ hs_err_pid*.log
 replay_pid*.log
 
 # 本地运行数据
+data/
 *.db
+*.db-*
 *.sqlite
+*.sqlite-*
 *.sqlite3
 logs/
 

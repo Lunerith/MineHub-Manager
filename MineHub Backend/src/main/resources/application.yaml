@@ -1,9 +1,65 @@
+# 应用基础配置
 spring:
   application:
     name: MineHub Backend
+  jackson:
+    time-zone: Asia/Shanghai
+  mvc:
+    problemdetails:
+      enabled: true
+  datasource:
+    url: jdbc:sqlite:${MINEHUB_DATA_DIR:./data}/MineHub_Database.db
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 5
+      connection-timeout: 30000
+      pool-name: MineHub_SqlitePool
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+  web:
+    error:
+      include-message: never
+      include-stacktrace: never
 
+# MyBatis-Plus 配置
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+  global-config:
+    banner: false
+    db-config:
+      capital-mode: true
+      table-underline: true
+
+# Web 服务配置
 server:
+  port: ${SERVER_PORT:8001}
+  servlet:
+    context-path: ${SERVER_CONTEXT_PATH:/api}
+  shutdown: graceful
+  max-http-request-header-size: 8KB
   tomcat:
     threads:
       max: 50
       min-spare: 2
+
+# 日志输出配置
+logging:
+  charset:
+    console: UTF-8
+  pattern:
+    dateformat: yyyy-MM-dd HH:mm:ss
+  level:
+    root: INFO
+    com.minehub: INFO
+    org.mybatis: WARN
+    org.springframework: INFO
+    com.baomidou.mybatisplus: INFO
