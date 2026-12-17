@@ -53,6 +53,7 @@
 
 - 优先复用 JDK, Spring 和项目已有能力. 保持实现直接, 避免为单次转发或字段复制增加额外抽象.
 - 使用 Lombok 简化样板代码, 工具类优先考虑 `@UtilityClass`.
+- 枚举的全参构造器和字段访问器优先使用 Lombok 的 `@RequiredArgsConstructor` 与 `@Getter`, 避免手写重复样板代码
 - 多字段领域对象, 持久化实体和 VO 优先考虑 `@Builder`, 更新时确需保留已有字段可以使用 `toBuilder`.
 - 持久化实体使用 builder 时, 保留 MyBatis 所需的无参构造器.
 - 请求的格式和必填校验优先放在 DTO, 业务约束仍由领域模型保证.
