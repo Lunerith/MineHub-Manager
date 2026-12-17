@@ -26,6 +26,7 @@
         <tomcat.version>11.0.30</tomcat.version>
         <jackson-bom.version>3.1.10</jackson-bom.version>
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
+        <sa-token.version>1.46.0</sa-token.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>
@@ -36,6 +37,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
+        <!-- Sa-Token Spring Boot 4 权限认证支持 -->
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-spring-boot4-starter</artifactId>
+            <version>${sa-token.version}</version>
         </dependency>
 
         <!-- MVC Web 服务 -->
