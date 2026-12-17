@@ -73,3 +73,13 @@ logging:
     org.mybatis: WARN
     org.springframework: INFO
     com.baomidou.mybatisplus: INFO
+
+# 密码哈希配置
+minehub:
+  security:
+    password:
+      algorithm: PBKDF2WithHmacSHA256
+      format: PBKDF2-HMAC-SHA256
+      iterations: 600000
+      salt-length: 16
+      key-length: 256
