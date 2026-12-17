@@ -29,8 +29,13 @@ spring:
 
 # Sa-Token 认证配置
 sa-token:
-  # 使用 Authorization 请求头传递 Token
   token-name: Authorization
+  is-print: false
+  timeout: 2592000
+  active-timeout: 1800
+  is-concurrent: false
+  is-share: false
+  is-log: false
 
 # MyBatis-Plus 配置
 mybatis-plus:

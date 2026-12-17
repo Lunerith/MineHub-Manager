@@ -1,4 +1,4 @@
-package com.minehub.backend.common.infrastructure.persistence.entity;
+package com.minehub.backend.common.infrastructure.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;

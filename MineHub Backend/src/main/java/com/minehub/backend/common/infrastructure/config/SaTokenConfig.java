@@ -1,10 +1,14 @@
 package com.minehub.backend.common.infrastructure.config;
 
 import cn.dev33.satoken.fun.strategy.SaCorsHandleFunction;
+import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.router.SaHttpMethod;
 import cn.dev33.satoken.router.SaRouter;
+import cn.dev33.satoken.stp.StpUtil;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Sa-Token 配置
@@ -14,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
  */
 
 @Configuration
-public class SaTokenConfig {
+public class SaTokenConfig implements WebMvcConfigurer {
 
     /**
      * 配置接口跨域处理策略
@@ -30,5 +34,18 @@ public class SaTokenConfig {
             response.setHeader("Access-Control-Max-Age", "3600");
             SaRouter.match(SaHttpMethod.OPTIONS).free(req -> {}).back();
         };
+    }
+
+    /**
+     * 注册登录校验拦截器
+     *
+     * @param registry 拦截器注册器
+     */
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new SaInterceptor(handle -> SaRouter.match("/**")
+                .notMatch("/auth/login")
+                .check(request -> StpUtil.checkLogin()))
+        );
     }
 }

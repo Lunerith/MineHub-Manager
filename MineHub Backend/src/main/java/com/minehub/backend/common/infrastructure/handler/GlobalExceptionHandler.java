@@ -1,5 +1,6 @@
 package com.minehub.backend.common.infrastructure.handler;
 
+import cn.dev33.satoken.exception.NotLoginException;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.interfaces.enums.ResultCode;
 import com.minehub.backend.common.interfaces.results.Result;
@@ -90,45 +91,51 @@ public class GlobalExceptionHandler {
     /**
      * 处理请求体解析异常
      *
-     * @param exception     请求体解析异常
      * @return              请求参数错误响应
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public Result<Void> handleHttpMessageNotReadableException(HttpMessageNotReadableException exception) {
+    public Result<Void> handleHttpMessageNotReadableException() {
         return Result.error(ResultCode.BAD_REQUEST);
     }
 
     /**
      * 处理缺少请求参数异常
      *
-     * @param exception     缺少请求参数异常
      * @return              请求参数错误响应
      */
     @ExceptionHandler(MissingServletRequestParameterException.class)
-    public Result<Void> handleMissingServletRequestParameterException(MissingServletRequestParameterException exception) {
+    public Result<Void> handleMissingServletRequestParameterException() {
         return Result.error(ResultCode.BAD_REQUEST);
     }
 
     /**
      * 处理请求参数类型转换异常
      *
-     * @param exception     请求参数类型转换异常
      * @return              请求参数错误响应
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public Result<Void> handleMethodArgumentTypeMismatchException(MethodArgumentTypeMismatchException exception) {
+    public Result<Void> handleMethodArgumentTypeMismatchException() {
         return Result.error(ResultCode.BAD_REQUEST);
     }
 
     /**
      * 处理请求方法不支持异常
      *
-     * @param exception     请求方法不支持异常
      * @return              请求方法不支持响应
      */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public Result<Void> handleHttpRequestMethodNotSupportedException(HttpRequestMethodNotSupportedException exception) {
+    public Result<Void> handleHttpRequestMethodNotSupportedException() {
         return Result.error(ResultCode.METHOD_NOT_ALLOWED);
+    }
+
+    /**
+     * 处理未登录异常
+     *
+     * @return 未登录响应
+     */
+    @ExceptionHandler(NotLoginException.class)
+    public Result<Void> handleNotLoginException() {
+        return Result.error(ResultCode.UNAUTHORIZED);
     }
 
     /**
