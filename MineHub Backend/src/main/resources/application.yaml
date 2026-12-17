@@ -27,6 +27,11 @@ spring:
       include-message: never
       include-stacktrace: never
 
+# Sa-Token 认证配置
+sa-token:
+  # 使用 Authorization 请求头传递 Token
+  token-name: Authorization
+
 # MyBatis-Plus 配置
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
