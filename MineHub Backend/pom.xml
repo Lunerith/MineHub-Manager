@@ -27,6 +27,7 @@
         <jackson-bom.version>3.1.10</jackson-bom.version>
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
         <sa-token.version>1.46.0</sa-token.version>
+        <oshi.version>6.12.0</oshi.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>
@@ -72,11 +73,25 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- 跨平台系统和硬件信息 -->
+        <dependency>
+            <groupId>com.github.oshi</groupId>
+            <artifactId>oshi-core</artifactId>
+            <version>${oshi.version}</version>
+        </dependency>
+
         <!-- 编译期代码生成, 不参与运行时依赖 -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <optional>true</optional>
+        </dependency>
+
+        <!-- ZIP 和 TAR.GZ 压缩包处理 -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>1.28.0</version>
         </dependency>
 
         <!-- Validation 测试依赖 -->
@@ -104,10 +119,17 @@
     <!-- 项目构建、编译和打包配置 -->
     <build>
         <plugins>
-            <!-- Spring Boot 打包和运行支持 -->
+            <!-- Spring Boot 打包和构建信息 -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <!-- Lombok 注解处理器配置, 版本由 Spring Boot parent 统一管理 -->
