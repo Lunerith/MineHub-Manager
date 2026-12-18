@@ -48,6 +48,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .notMatch("/auth/login")
                 .notMatch("/setup/status")
                 .notMatch("/setup")
+                .notMatch("/ws")
                 .check(request -> StpUtil.checkLogin()))
         );
     }
