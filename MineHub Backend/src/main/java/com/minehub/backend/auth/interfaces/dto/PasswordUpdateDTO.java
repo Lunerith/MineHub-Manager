@@ -1,5 +1,6 @@
 package com.minehub.backend.auth.interfaces.dto;
 
+import com.minehub.backend.user.infrastructure.constants.UserConstants;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -16,10 +17,10 @@ import jakarta.validation.constraints.Size;
 public record PasswordUpdateDTO(
 
         @NotBlank
-        @Size(max = 128)
+        @Size(max = UserConstants.PASSWORD_MAX_LENGTH)
         String oldPassword,
 
         @NotBlank
-        @Size(min = 8, max = 128)
+        @Size(min = UserConstants.PASSWORD_MIN_LENGTH, max = UserConstants.PASSWORD_MAX_LENGTH)
         String newPassword
 ) {}

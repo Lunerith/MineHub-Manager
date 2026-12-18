@@ -11,14 +11,15 @@ import lombok.experimental.UtilityClass;
  * @author Lunerith
  * @since 1.0.0-SNAPSHOT
  */
+
 @UtilityClass
 public class UserAssembler {
 
     /**
      * 将创建用户请求转换为用户实体
      *
-     * @param request 创建用户请求参数
-     * @param passwordHash 加密后的密码
+     * @param request      创建用户请求参数
+     * @param passwordHash 密码哈希
      * @return 用户实体
      */
     public UserEntity toEntity(UserCreateDTO request, String passwordHash) {

@@ -2,14 +2,12 @@ package com.minehub.backend.user.interfaces.controller;
 
 import com.minehub.backend.common.interfaces.results.Result;
 import com.minehub.backend.user.application.service.UserService;
-import com.minehub.backend.user.interfaces.dto.UserCreateDTO;
 import com.minehub.backend.user.interfaces.dto.UserUpdateDTO;
 import com.minehub.backend.user.interfaces.vo.UserVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,11 +26,7 @@ public class UserController {
 
     private final UserService userService;  // 用户服务
 
-    /**
-     * 获取当前登录用户信息
-     *
-     * @return 当前用户信息
-     */
+    /** 获取当前登录用户信息 */
     @GetMapping("/current")
     public Result<UserVO> getCurrentUser() { return Result.success(userService.getCurrentUser()); }
 

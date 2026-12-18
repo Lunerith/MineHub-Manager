@@ -28,7 +28,7 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class UserService extends ServiceImpl<UserMapper, UserEntity> {
 
-    private final PasswordHasher passwordHasher;    // 密码加密
+    private final PasswordHasher passwordHasher;    // 密码哈希
 
     /**
      * 创建用户
@@ -37,11 +37,9 @@ public class UserService extends ServiceImpl<UserMapper, UserEntity> {
      * @return      用户响应数据
      */
     public UserVO create(UserCreateDTO dto) {
-        // 校验用户是否存在
-        boolean exists = lambdaQuery().eq(UserEntity::getUsername, dto.username()).exists();
-        if (exists) throw new BusinessException(ResultCode.CONFLICT, "当前账号已存在");
+        if (usernameExists(dto.username())) throw new BusinessException(ResultCode.CONFLICT, "当前账号已存在");
 
-        // 密码加密
+        // 密码哈希
         String passwordHash = passwordHasher.encode(dto.password());
         UserEntity entity = UserAssembler.toEntity(dto, passwordHash);
 
@@ -52,8 +50,7 @@ public class UserService extends ServiceImpl<UserMapper, UserEntity> {
         } catch (DataAccessException exception) {
 
             // 数据库唯一约束处理并发创建同一账号的情况
-            boolean usernameExists = lambdaQuery().eq(UserEntity::getUsername, dto.username()).exists();
-            if (usernameExists) throw new BusinessException(ResultCode.CONFLICT, "当前账号已存在");
+            if (usernameExists(dto.username())) throw new BusinessException(ResultCode.CONFLICT, "当前账号已存在");
             throw exception;
         }
 
@@ -62,18 +59,64 @@ public class UserService extends ServiceImpl<UserMapper, UserEntity> {
     }
 
     /**
-     * 获取当前用户信息
+     * 检查登录账号是否存在
      *
-     * @return 当前用户信息
+     * @param username 登录账号
      */
-    public UserVO getCurrentUser() {
-        // 校验用户是否存在
-        Long userId = StpUtil.getLoginIdAsLong();
-        UserEntity entity = getById(userId);
-        if (entity == null) throw new BusinessException(ResultCode.NOT_FOUND, "当前账号不存在");
+    private boolean usernameExists(String username) {
+        return lambdaQuery().eq(UserEntity::getUsername, username).exists();
+    }
 
-        // 构建用户响应
-        return UserAssembler.toVO(entity);
+    /**
+     * 按登录账号查找用户
+     *
+     * @param username 登录账号
+     */
+    public UserEntity findByUsername(String username) {
+        return lambdaQuery().eq(UserEntity::getUsername, username).one();
+    }
+
+    /** 查询当前用户并校验账号是否仍然存在 */
+    public UserEntity requireCurrentUser() {
+        UserEntity entity = getById(StpUtil.getLoginIdAsLong());
+        if (entity == null) throw new BusinessException(ResultCode.NOT_FOUND, "当前账号不存在");
+        return entity;
+    }
+
+    /** 获取当前用户信息 */
+    public UserVO getCurrentUser() { return UserAssembler.toVO(requireCurrentUser()); }
+
+    /**
+     * 仅在登录校验使用的凭据仍有效时记录登录时间
+     *
+     * @param entity 已校验密码的用户
+     */
+    public void recordLogin(UserEntity entity) {
+        LocalDateTime now = LocalDateTime.now();
+        boolean updated = lambdaUpdate()
+                .eq(UserEntity::getId, entity.getId())
+                .eq(UserEntity::getPassword, entity.getPassword())
+                .set(UserEntity::getLastLoginTime, now)
+                .set(UserEntity::getUpdateTime, now)
+                .update();
+        if (!updated) throw new BusinessException(ResultCode.UNAUTHORIZED, "账号或密码错误");
+        entity.setLastLoginTime(now);
+    }
+
+    /**
+     * 使用原密码哈希校验并发修改
+     *
+     * @param entity       已校验原密码的用户
+     * @param passwordHash 新密码哈希
+     */
+    public void updatePassword(UserEntity entity, String passwordHash) {
+        boolean updated = lambdaUpdate()
+                .eq(UserEntity::getId, entity.getId())
+                .eq(UserEntity::getPassword, entity.getPassword())
+                .set(UserEntity::getPassword, passwordHash)
+                .set(UserEntity::getUpdateTime, LocalDateTime.now())
+                .update();
+        if (!updated) throw new BusinessException(ResultCode.CONFLICT, "密码已发生变化, 请重新登录");
     }
 
     /**
@@ -83,14 +126,11 @@ public class UserService extends ServiceImpl<UserMapper, UserEntity> {
      * @return      更新后的用户信息
      */
     public UserVO updateCurrentUser(UserUpdateDTO dto) {
-        // 校验账户是否存在
-        Long userId = StpUtil.getLoginIdAsLong();
-        UserEntity entity = getById(userId);
-        if (entity == null) throw new BusinessException(ResultCode.NOT_FOUND, "当前账号不存在");
+        UserEntity entity = requireCurrentUser();
 
-        //更新用户昵称
+        // 更新用户昵称
         boolean updated = lambdaUpdate()
-                .eq(UserEntity::getId, userId)
+                .eq(UserEntity::getId, entity.getId())
                 .set(UserEntity::getNickname, dto.nickname())
                 .set(UserEntity::getUpdateTime, LocalDateTime.now())
                 .update();

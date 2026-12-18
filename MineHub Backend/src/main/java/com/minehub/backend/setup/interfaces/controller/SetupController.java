@@ -27,11 +27,7 @@ public class SetupController {
 
     private final SetupService setupService;  // 系统初始化服务
 
-    /**
-     * 查询系统初始化状态
-     *
-     * @return 系统初始化状态
-     */
+    /** 查询系统初始化状态 */
     @GetMapping("/status")
     public Result<SetupStatusVO> getStatus() {
         return Result.success(setupService.getStatus());

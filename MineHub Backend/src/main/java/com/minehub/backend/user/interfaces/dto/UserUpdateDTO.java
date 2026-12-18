@@ -1,5 +1,6 @@
 package com.minehub.backend.user.interfaces.dto;
 
+import com.minehub.backend.user.infrastructure.constants.UserConstants;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -11,9 +12,10 @@ import jakarta.validation.constraints.Size;
  * @author Lunerith
  * @since 1.0.0-SNAPSHOT
  */
+
 public record UserUpdateDTO(
 
         @NotBlank
-        @Size(max = 64)
+        @Size(max = UserConstants.NICKNAME_MAX_LENGTH)
         String nickname
 ) {}

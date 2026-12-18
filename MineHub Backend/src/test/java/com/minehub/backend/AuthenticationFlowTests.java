@@ -4,15 +4,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -35,17 +37,24 @@ class AuthenticationFlowTests {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private BuildProperties buildProperties;
+
+    @Autowired
+    private ObjectMapper mapper;
+
     private final HttpClient client = HttpClient.newHttpClient();
 
     /** 验证单账户初始化, 登录和修改密码 */
     @Test
     void initializesAndAuthenticatesSingleAccount() throws Exception {
-        assertTrue(request("GET", "/setup/status", null, null).contains("\"initialized\":false"));
+        assertFalse(request("GET", "/setup/status", null, null).at("/data/initialized").booleanValue());
+        assertCode(401, request("GET", "/system", null, null));
         assertCode(401, request("PATCH", "/auth/password", "{\"oldPassword\":\"password1\",\"newPassword\":\"password2\"}", null));
         assertCode(400, request("POST", "/setup", "{\"username\":\"admin\",\"password\":\"short\"}", null));
         assertCode(200, request("POST", "/setup", "{\"username\":\"admin\",\"password\":\"password1\",\"nickname\":\"管理员\"}", null));
         assertNotEquals("password1", jdbcTemplate.queryForObject("SELECT PASSWORD FROM SYS_USER", String.class));
-        assertTrue(request("GET", "/setup/status", null, null).contains("\"initialized\":true"));
+        assertTrue(request("GET", "/setup/status", null, null).at("/data/initialized").booleanValue());
         assertCode(409, request("POST", "/setup", "{\"username\":\"other\",\"password\":\"password2\"}", null));
         assertThrows(DataAccessException.class, () -> jdbcTemplate.update(
                 "INSERT INTO SYS_USER (ID, USERNAME, PASSWORD, CREATE_TIME, UPDATE_TIME) VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
@@ -53,18 +62,33 @@ class AuthenticationFlowTests {
         assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM SYS_USER", Integer.class));
 
         assertCode(401, request("POST", "/auth/login", "{\"username\":\"admin\",\"password\":\"wrongpass\"}", null));
-        String login = request("POST", "/auth/login", "{\"username\":\"admin\",\"password\":\"password1\"}", null);
+        JsonNode login = request("POST", "/auth/login", "{\"username\":\"admin\",\"password\":\"password1\"}", null);
         assertCode(200, login);
-        assertTrue(login.contains("\"username\":\"admin\""));
-        assertTrue(login.contains("\"lastLoginTime\":"));
-        assertFalse(login.contains("\"password\":"));
-        Matcher matcher = Pattern.compile("\"token\"\\s*:\\s*\"([^\"]+)\"").matcher(login);
-        assertTrue(matcher.find(), login);
-        String token = matcher.group(1);
+        JsonNode user = login.at("/data/user");
+        assertEquals("admin", user.path("username").asString());
+        assertTrue(user.hasNonNull("lastLoginTime"));
+        assertFalse(user.has("password"));
+        String token = login.at("/data/token").asString();
+        assertFalse(token.isBlank());
+
+        JsonNode system = request("GET", "/system", null, token);
+        assertCode(200, system);
+        assertEquals(System.getProperty("os.name"), system.at("/data/system/osName").asString());
+        assertEquals(System.getProperty("os.arch"), system.at("/data/system/osArch").asString());
+        assertEquals(System.getProperty("java.version"), system.at("/data/application/javaVersion").asString());
+        assertEquals(buildProperties.getVersion(), system.at("/data/application/applicationVersion").asString());
+        assertTrue(system.at("/data/hardware/totalMemory").longValue() > 0);
+        JsonNode interfaces = system.at("/data/networkInterfaces");
+        assertTrue(interfaces.isArray());
+        assertTrue(interfaces.path(0).path("ipv4Addresses").isArray());
+        assertTrue(interfaces.path(0).path("ipv6Addresses").isArray());
 
         assertCode(200, request("GET", "/user/current", null, token));
-        assertTrue(request("PATCH", "/user/current", "{\"nickname\":\"新昵称\"}", token).contains("\"nickname\":\"新昵称\""));
-        assertTrue(request("GET", "/user/current", null, token).contains("\"nickname\":\"新昵称\""));
+        JsonNode updated = request("PATCH", "/user/current", "{\"nickname\":\"新昵称\"}", token);
+        assertEquals("新昵称", updated.at("/data/nickname").asString());
+        assertEquals("新昵称", request("GET", "/user/current", null, token).at("/data/nickname").asString());
+        assertCode(400, request("PATCH", "/user/current", "{", token));
+        assertCode(400, request("GET", "/core/invalid", null, token));
         assertCode(400, request("PATCH", "/auth/password", "{\"oldPassword\":\"wrongpass\",\"newPassword\":\"password2\"}", token));
         assertCode(400, request("PATCH", "/auth/password", "{\"oldPassword\":\"password1\",\"newPassword\":\"short\"}", token));
         assertCode(200, request("PATCH", "/auth/password", "{\"oldPassword\":\"password1\",\"newPassword\":\"password2\"}", token));
@@ -82,12 +106,12 @@ class AuthenticationFlowTests {
      * @param token  登录令牌
      * @return       响应内容
      */
-    private String request(String method, String path, String body, String token) throws Exception {
+    private JsonNode request(String method, String path, String body, String token) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api" + path));
         if (token != null) builder.header("Authorization", token);
         if (body != null) builder.header("Content-Type", "application/json");
         builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
-        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString()).body();
+        return mapper.readTree(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()).body());
     }
 
     /**
@@ -96,7 +120,7 @@ class AuthenticationFlowTests {
      * @param code 响应编码
      * @param body 响应内容
      */
-    private void assertCode(int code, String body) {
-        assertTrue(body.contains("\"code\":" + code), body);
+    private void assertCode(int code, JsonNode body) {
+        assertEquals(code, body.path("code").intValue());
     }
 }

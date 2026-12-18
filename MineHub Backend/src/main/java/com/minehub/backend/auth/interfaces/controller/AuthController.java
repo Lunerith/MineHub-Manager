@@ -5,8 +5,6 @@ import com.minehub.backend.auth.interfaces.dto.LoginDTO;
 import com.minehub.backend.auth.interfaces.dto.PasswordUpdateDTO;
 import com.minehub.backend.auth.interfaces.vo.LoginVO;
 import com.minehub.backend.common.interfaces.results.Result;
-import com.minehub.backend.user.interfaces.dto.UserCreateDTO;
-import com.minehub.backend.user.interfaces.vo.UserVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -47,6 +45,6 @@ public class AuthController {
     @PatchMapping("/password")
     public Result<Void> updatePassword(@Valid @RequestBody PasswordUpdateDTO dto) {
         authService.updatePassword(dto);
-        return Result.success(null);
+        return Result.success();
     }
 }
