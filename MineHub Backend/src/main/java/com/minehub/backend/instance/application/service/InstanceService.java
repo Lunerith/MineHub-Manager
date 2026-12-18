@@ -11,6 +11,7 @@ import com.minehub.backend.core.application.service.CoreService;
 import com.minehub.backend.core.infrastructure.persistence.entity.CoreEntity;
 import com.minehub.backend.instance.application.assembler.InstanceAssembler;
 import com.minehub.backend.instance.infrastructure.constants.InstanceConstants;
+import com.minehub.backend.instance.infrastructure.enums.InstanceState;
 import com.minehub.backend.instance.infrastructure.persistence.entity.InstanceEntity;
 import com.minehub.backend.instance.infrastructure.persistence.mapper.InstanceMapper;
 import com.minehub.backend.instance.infrastructure.utils.InstanceConfigFiles;
@@ -30,6 +31,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -48,14 +50,16 @@ public class InstanceService {
     private final JavaRuntimeMapper runtimeMapper;        // Java 运行环境数据访问
     private final JavaRuntimeInstaller installer;         // Java 运行环境文件校验
     private final InstanceConfigFiles configFiles;        // 实例配置文件读写
+    private final InstanceStateService stateService;      // 实例运行状态
     private final MineHubProperties mineHubProperties;    // 项目配置
 
     /** 获取全部实例, 按创建时间倒序 */
     public List<InstanceVO> getList() {
-        return instanceMapper.selectList(Wrappers.<InstanceEntity>lambdaQuery()
-                        .orderByDesc(InstanceEntity::getCreateTime, InstanceEntity::getId))
-                .stream()
-                .map(InstanceAssembler::toVO)
+        List<InstanceEntity> entities = instanceMapper.selectList(Wrappers.<InstanceEntity>lambdaQuery()
+                .orderByDesc(InstanceEntity::getCreateTime, InstanceEntity::getId));
+        Map<Long, InstanceState> states = stateService.getStates(entities.stream().map(InstanceEntity::getId).toList());
+        return entities.stream()
+                .map(entity -> InstanceAssembler.toVO(entity, states.get(entity.getId())))
                 .toList();
     }
 
@@ -65,7 +69,7 @@ public class InstanceService {
      * @param id 实例 ID
      * @return   实例信息
      */
-    public InstanceVO getDetail(Long id) { return InstanceAssembler.toVO(requireInstance(id)); }
+    public InstanceVO getDetail(Long id) { return InstanceAssembler.toVO(requireInstance(id), stateService.getState(id)); }
 
     /**
      * 创建实例并复制选定的核心文件
@@ -104,7 +108,7 @@ public class InstanceService {
                     .remark(dto.remark())
                     .build();
             if (instanceMapper.insert(entity) != 1) throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "实例信息保存失败");
-            return InstanceAssembler.toVO(entity);
+            return InstanceAssembler.toVO(entity, InstanceState.STOPPED);
         } catch (IOException | RuntimeException exception) {
             FileUtils.cleanupDirectory(directory, exception);
 
@@ -163,7 +167,7 @@ public class InstanceService {
         entity.setName(name);
         entity.setPort(dto.port());
         entity.setRemark(dto.remark());
-        return InstanceAssembler.toVO(entity);
+        return InstanceAssembler.toVO(entity, stateService.getState(id));
     }
 
     /**
@@ -186,6 +190,7 @@ public class InstanceService {
             if (present) FileUtils.restore(temporary, directory, exception);
             throw exception;
         }
+        stateService.remove(id);
 
         // 删除记录后仅清理本次暂存的目录
         if (present) {

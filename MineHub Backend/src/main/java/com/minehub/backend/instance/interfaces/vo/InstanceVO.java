@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
  * @param coreId     使用的核心 ID
  * @param javaId     使用的 Java 运行环境 ID
  * @param port       服务端口
+ * @param state      运行状态编码
  * @param remark     实例备注
  * @param createTime 创建时间
  *
@@ -26,6 +27,7 @@ public record InstanceVO(
         Long coreId,
         Long javaId,
         Integer port,
+        String state,
         String remark,
         LocalDateTime createTime
 ) {}
