@@ -180,6 +180,11 @@ public class InstanceService {
      */
     public synchronized void delete(Long id) throws IOException {
         InstanceEntity entity = requireInstance(id);
+        InstanceState state = stateService.getState(id);
+        if (state != InstanceState.STOPPED && state != InstanceState.ERROR) {
+            throw new BusinessException(ResultCode.CONFLICT, "实例运行中, 请先停止");
+        }
+
         Path root = mineHubProperties.getDataDirectory();
         Path directory = root.resolve(InstanceConstants.DIRECTORY).resolve(Long.toString(entity.getId()));
         Path temporary = directory.resolveSibling(".delete-" + UUID.randomUUID());

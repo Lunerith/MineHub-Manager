@@ -22,4 +22,5 @@ public class InstanceConstants {
     public static final int MIN_PORT = 1;                 // 服务端口的最小值
     public static final int MAX_PORT = 65535;             // 服务端口的最大值
     public static final int LOG_HISTORY_LIMIT = 500;      // 内存中保留的实例日志行数
+    public static final int COMMAND_MAX_LENGTH = 256;     // 发送到实例进程的命令最大长度
 }
