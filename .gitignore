@@ -37,6 +37,7 @@ Desktop.ini
 *.tmp
 *.temp
 *.bak
+.uploads/
 
 # Spring Boot 生成的帮助文件
 HELP.md
