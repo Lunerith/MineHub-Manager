@@ -1,6 +1,6 @@
 package com.minehub.backend.core.infrastructure.client;
 
-import com.minehub.backend.common.application.NetworkService;
+import com.minehub.backend.common.application.service.NetworkService;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.interfaces.enums.ResultCode;
 import com.minehub.backend.core.interfaces.vo.PaperBuildVO;

@@ -1,4 +1,4 @@
-package com.minehub.backend.common.application;
+package com.minehub.backend.common.application.service;
 
 import com.minehub.backend.common.infrastructure.utils.HashUtils;
 import lombok.RequiredArgsConstructor;

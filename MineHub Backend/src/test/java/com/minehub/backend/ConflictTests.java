@@ -2,7 +2,7 @@ package com.minehub.backend;
 
 import com.minehub.backend.auth.application.service.AuthService;
 import com.minehub.backend.auth.interfaces.dto.LoginDTO;
-import com.minehub.backend.common.application.NetworkService;
+import com.minehub.backend.common.application.service.NetworkService;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
 import com.minehub.backend.common.infrastructure.security.PasswordHasher;

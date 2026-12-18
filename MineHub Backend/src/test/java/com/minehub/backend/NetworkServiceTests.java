@@ -1,6 +1,6 @@
 package com.minehub.backend;
 
-import com.minehub.backend.common.application.NetworkService;
+import com.minehub.backend.common.application.service.NetworkService;
 import com.minehub.backend.common.infrastructure.config.HttpClientConfig;
 import com.minehub.backend.common.infrastructure.properties.HttpClientProperties;
 import com.minehub.backend.common.infrastructure.utils.HashUtils;

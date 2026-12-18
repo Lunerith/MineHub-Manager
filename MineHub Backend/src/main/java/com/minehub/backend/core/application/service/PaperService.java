@@ -1,7 +1,7 @@
 package com.minehub.backend.core.application.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.minehub.backend.common.application.NetworkService;
+import com.minehub.backend.common.application.service.NetworkService;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
 import com.minehub.backend.common.infrastructure.utils.PathUtils;

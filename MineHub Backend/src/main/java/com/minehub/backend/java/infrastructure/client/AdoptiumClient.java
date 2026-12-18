@@ -1,6 +1,6 @@
 package com.minehub.backend.java.infrastructure.client;
 
-import com.minehub.backend.common.application.NetworkService;
+import com.minehub.backend.common.application.service.NetworkService;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.infrastructure.utils.HashUtils;
 import com.minehub.backend.common.interfaces.enums.ResultCode;

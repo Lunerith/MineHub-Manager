@@ -1,6 +1,6 @@
 package com.minehub.backend;
 
-import com.minehub.backend.common.application.MessageService;
+import com.minehub.backend.common.application.service.MessageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

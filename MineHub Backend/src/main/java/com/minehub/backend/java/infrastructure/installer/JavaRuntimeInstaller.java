@@ -1,6 +1,6 @@
 package com.minehub.backend.java.infrastructure.installer;
 
-import com.minehub.backend.common.application.NetworkService;
+import com.minehub.backend.common.application.service.NetworkService;
 import com.minehub.backend.common.infrastructure.enums.ArchiveFormat;
 import com.minehub.backend.common.infrastructure.enums.OperatingPlatform;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
