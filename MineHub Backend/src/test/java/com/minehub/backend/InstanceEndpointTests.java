@@ -85,6 +85,7 @@ class InstanceEndpointTests {
                 "{\"name\":\"主服\",\"coreId\":1,\"javaId\":1,\"port\":25565,\"remark\":\"测试\"}", 200);
         long id = created.path("id").longValue();
         assertEquals("stopped", created.path("state").asString());
+        assertEquals(0, request("GET", "/instance/" + id + "/logs", null, 200).path("lines").size());
         Path directory = dataDirectory.resolve("instances").resolve(Long.toString(id));
         assertTrue(Files.isRegularFile(directory.resolve(CORE_FILE)));
         assertEquals("core", Files.readString(directory.resolve(CORE_FILE)));
@@ -128,6 +129,7 @@ class InstanceEndpointTests {
         assertEquals("25570", request("GET", "/instance/" + id + "/config", null, 200).at("/properties/server-port").asString());
         request("PATCH", "/instance/" + id, "{\"name\":\"\",\"port\":25570}", 400);
         request("PATCH", "/instance/999", "{\"name\":\"无\",\"port\":25570}", 404);
+        request("GET", "/instance/999/logs", null, 404);
 
         request("DELETE", "/instance/" + id, null, 200);
         assertFalse(Files.exists(directory));

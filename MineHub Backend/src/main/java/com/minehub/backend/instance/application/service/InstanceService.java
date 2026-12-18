@@ -51,6 +51,7 @@ public class InstanceService {
     private final JavaRuntimeInstaller installer;         // Java 运行环境文件校验
     private final InstanceConfigFiles configFiles;        // 实例配置文件读写
     private final InstanceStateService stateService;      // 实例运行状态
+    private final InstanceLogService logService;          // 实例日志缓存
     private final MineHubProperties mineHubProperties;    // 项目配置
 
     /** 获取全部实例, 按创建时间倒序 */
@@ -108,6 +109,7 @@ public class InstanceService {
                     .remark(dto.remark())
                     .build();
             if (instanceMapper.insert(entity) != 1) throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "实例信息保存失败");
+            stateService.initialize(id);
             return InstanceAssembler.toVO(entity, InstanceState.STOPPED);
         } catch (IOException | RuntimeException exception) {
             FileUtils.cleanupDirectory(directory, exception);
@@ -191,6 +193,7 @@ public class InstanceService {
             throw exception;
         }
         stateService.remove(id);
+        logService.remove(id);
 
         // 删除记录后仅清理本次暂存的目录
         if (present) {

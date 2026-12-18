@@ -21,4 +21,5 @@ public class InstanceConstants {
     public static final int REMARK_MAX_LENGTH = 500;      // 实例备注的最大长度
     public static final int MIN_PORT = 1;                 // 服务端口的最小值
     public static final int MAX_PORT = 65535;             // 服务端口的最大值
+    public static final int LOG_HISTORY_LIMIT = 500;      // 内存中保留的实例日志行数
 }
