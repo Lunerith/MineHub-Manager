@@ -7,10 +7,10 @@ import com.minehub.backend.common.interfaces.enums.ResultCode;
 /**
  * 定义接口统一响应结构
  *
- * @param <T> 响应数据类型
- * @param code 响应编码
+ * @param <T>     响应数据类型
+ * @param code    响应编码
  * @param message 响应消息
- * @param data 响应数据
+ * @param data    响应数据
  *
  * @author Lunerith
  * @since 1.0.0-SNAPSHOT
@@ -35,20 +35,38 @@ public record Result<T>(int code, String message, T data) {
         );
     }
 
+    /** 创建无响应数据的成功结果 */
+    public static Result<Void> success() { return success(null); }
+
     /**
-     * 创建失败响应
+     * 使用默认消息创建失败响应
      *
      * @param resultCode 响应码
-     * @param <T> 响应数据类型
-     * @return 失败响应
+     * @param <T>        响应数据类型
      */
     public static <T> Result<T> error(ResultCode resultCode) {
-        return new Result<>(
-                resultCode.getCode(),
-                resultCode.getMessage(),
-                null
-        );
+        return error(resultCode, resultCode.getMessage());
+    }
+
+    /**
+     * 使用自定义消息创建失败响应
+     *
+     * @param resultCode 响应码
+     * @param message    响应消息
+     * @param <T>        响应数据类型
+     */
+    public static <T> Result<T> error(ResultCode resultCode, String message) {
+        return error(resultCode.getCode(), message);
+    }
+
+    /**
+     * 保留业务异常中的响应编码和消息
+     *
+     * @param code    响应编码
+     * @param message 响应消息
+     * @param <T>     响应数据类型
+     */
+    public static <T> Result<T> error(int code, String message) {
+        return new Result<>(code, message, null);
     }
 }
-
-

@@ -25,8 +25,7 @@ public class BusinessException extends RuntimeException {
      * @param resultCode    响应码
      */
     public BusinessException(ResultCode resultCode) {
-        super(resultCode.getMessage());
-        this.code = resultCode.getCode();
+        this(resultCode, resultCode.getMessage());
     }
 
     /**

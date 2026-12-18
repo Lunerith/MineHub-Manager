@@ -28,4 +28,16 @@ public enum ResultCode {
 
     private final int code;
     private final String message;
+
+    /**
+     * 按响应编码查找, 未定义的编码返回 null
+     *
+     * @param code 响应编码
+     */
+    public static ResultCode fromCode(int code) {
+        for (ResultCode item : values()) {
+            if (item.code == code) return item;
+        }
+        return null;
+    }
 }

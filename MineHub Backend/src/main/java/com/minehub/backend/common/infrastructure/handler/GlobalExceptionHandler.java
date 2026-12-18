@@ -10,7 +10,6 @@ import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -38,32 +37,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public Result<Void> handleBusinessException(BusinessException exception) {
         log.warn("业务处理失败, 响应编码: {}, 异常消息: {}", exception.getCode(), exception.getMessage());
-        return new Result<>(exception.getCode(), exception.getMessage(), null);
+        return Result.error(exception.getCode(), exception.getMessage());
     }
 
     /**
-     * 处理请求参数校验异常
+     * 统一处理请求体和表单字段校验异常
      *
-     * @param exception     参数校验异常
-     * @return              参数校验失败响应
-     */
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public Result<Void> handleMethodArgumentNotValidException(MethodArgumentNotValidException exception) {
-        String message = exception.getBindingResult()
-                .getFieldErrors()
-                .stream()
-                .map(DefaultMessageSourceResolvable::getDefaultMessage)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(ResultCode.BAD_REQUEST.getMessage());
-        return new Result<>(ResultCode.BAD_REQUEST.getCode(), message, null);
-    }
-
-    /**
-     * 处理表单参数校验异常
-     *
-     * @param exception     表单参数校验异常
-     * @return              参数校验失败响应
+     * @param exception 参数校验异常
      */
     @ExceptionHandler(BindException.class)
     public Result<Void> handleBindException(BindException exception) {
@@ -74,7 +54,7 @@ public class GlobalExceptionHandler {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(ResultCode.BAD_REQUEST.getMessage());
-        return new Result<>(ResultCode.BAD_REQUEST.getCode(), message, null);
+        return Result.error(ResultCode.BAD_REQUEST, message);
     }
 
     /**
@@ -85,54 +65,24 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(ConstraintViolationException.class)
     public Result<Void> handleConstraintViolationException(ConstraintViolationException exception) {
-        return new Result<>(ResultCode.BAD_REQUEST.getCode(), exception.getMessage(), null);
+        return Result.error(ResultCode.BAD_REQUEST, exception.getMessage());
     }
 
-    /**
-     * 处理请求体解析异常
-     *
-     * @return              请求参数错误响应
-     */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public Result<Void> handleHttpMessageNotReadableException() {
-        return Result.error(ResultCode.BAD_REQUEST);
-    }
+    /** 处理请求体解析失败, 参数缺失和参数类型错误 */
+    @ExceptionHandler({
+            HttpMessageNotReadableException.class,
+            MissingServletRequestParameterException.class,
+            MethodArgumentTypeMismatchException.class
+    })
+    public Result<Void> handleBadRequest() { return Result.error(ResultCode.BAD_REQUEST); }
 
-    /**
-     * 处理缺少请求参数异常
-     *
-     * @return              请求参数错误响应
-     */
-    @ExceptionHandler(MissingServletRequestParameterException.class)
-    public Result<Void> handleMissingServletRequestParameterException() {
-        return Result.error(ResultCode.BAD_REQUEST);
-    }
-
-    /**
-     * 处理请求参数类型转换异常
-     *
-     * @return              请求参数错误响应
-     */
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public Result<Void> handleMethodArgumentTypeMismatchException() {
-        return Result.error(ResultCode.BAD_REQUEST);
-    }
-
-    /**
-     * 处理请求方法不支持异常
-     *
-     * @return              请求方法不支持响应
-     */
+    /** 处理请求方法不支持异常 */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public Result<Void> handleHttpRequestMethodNotSupportedException() {
         return Result.error(ResultCode.METHOD_NOT_ALLOWED);
     }
 
-    /**
-     * 处理未登录异常
-     *
-     * @return 未登录响应
-     */
+    /** 处理未登录异常 */
     @ExceptionHandler(NotLoginException.class)
     public Result<Void> handleNotLoginException() {
         return Result.error(ResultCode.UNAUTHORIZED);
