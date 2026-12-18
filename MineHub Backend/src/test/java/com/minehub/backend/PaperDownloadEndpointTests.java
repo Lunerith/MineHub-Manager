@@ -3,10 +3,14 @@ package com.minehub.backend;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,8 +18,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author Lunerith
  * @since 1.0.0-SNAPSHOT
  */
+
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:sqlite:file:paper-endpoint-test?mode=memory&cache=shared",
         "minehub.security.password.iterations=1000"
@@ -34,6 +37,9 @@ class PaperDownloadEndpointTests {
 
     @TempDir
     static Path dataDirectory;
+
+    @Autowired
+    private ObjectMapper mapper;
 
     @LocalServerPort
     int port;
@@ -52,16 +58,16 @@ class PaperDownloadEndpointTests {
     @Test
     void downloadsPaperThroughAuthenticatedEndpoint() throws Exception {
         HttpClient client = HttpClient.newHttpClient();
-        String setup = post(client, "/setup", "{\"username\":\"testadmin\",\"password\":\"password1\"}", null);
-        assertTrue(setup.contains("\"code\":200"), setup);
-        String login = post(client, "/auth/login", "{\"username\":\"testadmin\",\"password\":\"password1\"}", null);
-        Matcher token = Pattern.compile("\"token\"\\s*:\\s*\"([^\"]+)\"").matcher(login);
-        assertTrue(token.find(), login);
-        String response = post(client, "/core/paper/downloads", "{\"version\":\"1.21.4\"}", token.group(1));
-        assertTrue(response.contains("\"code\":200"), response);
-        Matcher fileName = Pattern.compile("\"fileName\"\\s*:\\s*\"(paper-1\\.21\\.4-\\d+\\.jar)\"").matcher(response);
-        assertTrue(fileName.find(), response);
-        Path file = dataDirectory.resolve("cores").resolve("paper").resolve(fileName.group(1));
+        JsonNode setup = post(client, "/setup", "{\"username\":\"testadmin\",\"password\":\"password1\"}", null);
+        assertEquals(200, setup.path("code").intValue());
+        JsonNode login = post(client, "/auth/login", "{\"username\":\"testadmin\",\"password\":\"password1\"}", null);
+        assertEquals(200, login.path("code").intValue());
+        String token = login.at("/data/token").asString();
+        JsonNode response = post(client, "/core/paper/downloads", "{\"version\":\"1.21.4\"}", token);
+        assertEquals(200, response.path("code").intValue());
+        String fileName = response.at("/data/fileName").asString();
+        assertTrue(fileName.matches("paper-1\\.21\\.4-\\d+\\.jar"));
+        Path file = dataDirectory.resolve("cores").resolve("paper").resolve(fileName);
         assertTrue(Files.isRegularFile(file));
         assertTrue(Files.size(file) > 0);
     }
@@ -75,11 +81,11 @@ class PaperDownloadEndpointTests {
      * @param token  登录令牌
      * @return       响应内容
      */
-    private String post(HttpClient client, String path, String body, String token) throws Exception {
+    private JsonNode post(HttpClient client, String path, String body, String token) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         if (token != null) request.header("Authorization", token);
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString()).body();
+        return mapper.readTree(client.send(request.build(), HttpResponse.BodyHandlers.ofString()).body());
     }
 }

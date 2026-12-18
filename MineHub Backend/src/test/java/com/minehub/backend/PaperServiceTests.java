@@ -2,9 +2,11 @@ package com.minehub.backend;
 
 import com.minehub.backend.common.application.NetworkService;
 import com.minehub.backend.common.infrastructure.config.HttpClientConfig;
+import com.minehub.backend.common.infrastructure.properties.HttpClientProperties;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
 import com.minehub.backend.core.application.service.PaperService;
+import com.minehub.backend.core.infrastructure.client.PaperClient;
 import com.minehub.backend.core.infrastructure.persistence.mapper.CoreMapper;
 import com.minehub.backend.core.infrastructure.persistence.entity.CoreEntity;
 import com.minehub.backend.core.interfaces.dto.PaperDownloadDTO;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -25,6 +28,7 @@ import static org.mockito.Mockito.*;
  * @author Lunerith
  * @since 1.0.0-SNAPSHOT
  */
+
 class PaperServiceTests {
 
     @TempDir
@@ -34,7 +38,7 @@ class PaperServiceTests {
     @Test
     void rejectsInvalidVersion() {
         NetworkService networkService = mock(NetworkService.class);
-        PaperService service = new PaperService(mock(CoreMapper.class), networkService, new MineHubProperties(directory));
+        PaperService service = new PaperService(mock(CoreMapper.class), networkService, new MineHubProperties(directory), new PaperClient(networkService));
         assertThrows(BusinessException.class, () -> service.download(new PaperDownloadDTO("../outside")));
         verifyNoInteractions(networkService);
     }
@@ -43,7 +47,7 @@ class PaperServiceTests {
     @Test
     void requestsBuildsForSelectedVersion() {
         NetworkService networkService = mock(NetworkService.class);
-        PaperService service = new PaperService(mock(CoreMapper.class), networkService, new MineHubProperties(directory));
+        PaperService service = new PaperService(mock(CoreMapper.class), networkService, new MineHubProperties(directory), new PaperClient(networkService));
         String url = "https://fill.papermc.io/v3/projects/paper/versions/1.21.4/builds";
         when(networkService.get(url, PaperBuildVO[].class)).thenReturn(new PaperBuildVO[0]);
 
@@ -55,10 +59,12 @@ class PaperServiceTests {
     @Test
     @EnabledIfSystemProperty(named = "paper.live", matches = "true")
     void downloadsRealPaperBuild() throws Exception {
-        NetworkService networkService = new NetworkService(new HttpClientConfig().restClient());
+        NetworkService networkService = new NetworkService(new HttpClientConfig().restClient(
+                new HttpClientProperties(Duration.ofSeconds(5), Duration.ofSeconds(30),
+                        "MineHub-Manager/1.0.0 (https://github.com/Lunerith/MineHub-Manager)")));
         CoreMapper mapper = mock(CoreMapper.class);
         when(mapper.insert(any(CoreEntity.class))).thenReturn(1);
-        PaperService service = new PaperService(mapper, networkService, new MineHubProperties(directory));
+        PaperService service = new PaperService(mapper, networkService, new MineHubProperties(directory), new PaperClient(networkService));
         assertTrue(service.getVersions().versions().values().stream().anyMatch(versions -> versions.contains("1.21.4")));
         Path file = directory.resolve("cores/paper").resolve(service.download(new PaperDownloadDTO("1.21.4")).fileName());
         assertEquals(directory.toAbsolutePath().normalize().resolve("cores/paper"), file.getParent());

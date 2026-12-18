@@ -4,8 +4,11 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
+import com.minehub.backend.common.infrastructure.utils.FileUtils;
+import com.minehub.backend.common.infrastructure.utils.PathUtils;
 import com.minehub.backend.common.interfaces.enums.ResultCode;
 import com.minehub.backend.core.application.assembler.CoreAssembler;
+import com.minehub.backend.core.infrastructure.constants.CoreConstants;
 import com.minehub.backend.core.infrastructure.persistence.entity.CoreEntity;
 import com.minehub.backend.core.infrastructure.persistence.mapper.CoreMapper;
 import com.minehub.backend.core.interfaces.dto.CoreUpdateDTO;
@@ -21,6 +24,7 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * 提供核心信息管理服务
@@ -33,6 +37,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
 
+    private static final Pattern INVALID_CHARACTER = Pattern.compile("[\\\\/:*?\"<>|\\p{Cntrl}]");
+    private static final Pattern RESERVED_NAME = Pattern.compile("(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?$");
+
     private final MineHubProperties mineHubProperties;    // 项目配置
 
     /**
@@ -42,8 +49,7 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
      * @return   核心信息
      */
     public CoreVO getDetail(Long id) {
-        CoreEntity entity = getById(id);
-        if (entity == null) throw new BusinessException(ResultCode.NOT_FOUND, "核心不存在");
+        CoreEntity entity = requireCore(id);
         return CoreAssembler.toVO(entity);
     }
 
@@ -54,8 +60,7 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
      * @throws IOException 文件操作失败
      */
     public synchronized void delete(Long id) throws IOException {
-        CoreEntity entity = getById(id);
-        if (entity == null) throw new BusinessException(ResultCode.NOT_FOUND, "核心不存在");
+        CoreEntity entity = requireCore(id);
         Path source = getFile(entity);
         Path temporaryFile = source.resolveSibling(".delete-" + UUID.randomUUID() + ".tmp");
 
@@ -65,8 +70,7 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
             boolean removed = remove(Wrappers.<CoreEntity>lambdaQuery().eq(CoreEntity::getId, id).eq(CoreEntity::getFilePath, entity.getFilePath()));
             if (!removed) throw new BusinessException(ResultCode.CONFLICT, "核心信息已发生变化");
         } catch (RuntimeException exception) {
-            try { Files.move(temporaryFile, source); }
-            catch (IOException restoreException) { exception.addSuppressed(restoreException); }
+            FileUtils.restore(temporaryFile, source, exception);
             throw exception;
         }
 
@@ -85,16 +89,9 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
      */
     public synchronized CoreVO update(Long id, CoreUpdateDTO dto) throws IOException {
         String name = dto.fileName();
-        if (name == null || name.isBlank() || name.length() > 255
-                || !name.toLowerCase(Locale.ROOT).endsWith(".jar")
-                || name.matches(".*[\\\\/:*?\"<>|\\p{Cntrl}].*")
-                || name.endsWith(" ") || name.endsWith(".")
-                || name.matches("(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?$")) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "核心文件名无效");
-        }
+        validateFileName(name);
 
-        CoreEntity entity = getById(id);
-        if (entity == null) throw new BusinessException(ResultCode.NOT_FOUND, "核心不存在");
+        CoreEntity entity = requireCore(id);
         Path root = mineHubProperties.getDataDirectory();
         Path source = getFile(entity);
         Path target = source.resolveSibling(name);
@@ -120,13 +117,34 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
             entity.setRemark(dto.remark());
             entity.setUpdateTime(now);
         } catch (RuntimeException exception) {
-            if (renamed) {
-                try { Files.move(target, source); }
-                catch (IOException restoreException) { exception.addSuppressed(restoreException); }
-            }
+            if (renamed) FileUtils.restore(target, source, exception);
             throw exception;
         }
         return CoreAssembler.toVO(entity);
+    }
+
+    /**
+     * 获取核心记录并统一处理记录不存在的情况
+     *
+     * @param id 核心 ID
+     */
+    private CoreEntity requireCore(Long id) {
+        CoreEntity entity = getById(id);
+        if (entity == null) throw new BusinessException(ResultCode.NOT_FOUND, "核心不存在");
+        return entity;
+    }
+
+    /**
+     * 校验跨平台核心文件名
+     *
+     * @param name 核心文件名
+     */
+    private void validateFileName(String name) {
+        if (name == null || name.length() > CoreConstants.FILE_NAME_MAX_LENGTH
+                || !name.toLowerCase(Locale.ROOT).endsWith(CoreConstants.JAR_EXTENSION)
+                || INVALID_CHARACTER.matcher(name).find() || RESERVED_NAME.matcher(name).matches()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "核心文件名无效");
+        }
     }
 
     /**
@@ -138,15 +156,15 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
      */
     private Path getFile(CoreEntity entity) throws IOException {
         Path root = mineHubProperties.getDataDirectory();
-        Path cores = root.resolve("cores").normalize();
+        Path cores = root.resolve(CoreConstants.DIRECTORY);
         Path relative = Path.of(entity.getFilePath());
         Path source = root.resolve(relative).normalize();
         if (relative.isAbsolute() || !source.startsWith(cores) || !source.getFileName().toString().equals(entity.getFileName())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "核心文件路径无效");
         }
         if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)
-                || !cores.toRealPath().startsWith(root.toRealPath())
-                || !source.toRealPath().startsWith(cores.toRealPath())) {
+                || !PathUtils.contains(root, cores)
+                || !PathUtils.contains(cores, source)) {
             throw new BusinessException(ResultCode.NOT_FOUND, "核心文件不存在或路径无效");
         }
         return source;

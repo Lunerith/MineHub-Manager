@@ -1,5 +1,6 @@
 package com.minehub.backend.core.interfaces.dto;
 
+import com.minehub.backend.core.infrastructure.constants.CoreConstants;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -15,6 +16,6 @@ import jakarta.validation.constraints.Size;
 public record PaperDownloadDTO(
 
         @NotBlank
-        @Size(max = 64)
+        @Size(max = CoreConstants.VERSION_MAX_LENGTH)
         String version
 ) {}

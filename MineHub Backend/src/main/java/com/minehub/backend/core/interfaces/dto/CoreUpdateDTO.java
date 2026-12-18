@@ -1,5 +1,6 @@
 package com.minehub.backend.core.interfaces.dto;
 
+import com.minehub.backend.core.infrastructure.constants.CoreConstants;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -15,9 +16,9 @@ import jakarta.validation.constraints.Size;
 
 public record CoreUpdateDTO(
         @NotBlank
-        @Size(max = 255)
+        @Size(max = CoreConstants.FILE_NAME_MAX_LENGTH)
         String fileName,
 
-        @Size(max = 500)
+        @Size(max = CoreConstants.REMARK_MAX_LENGTH)
         String remark
 ) {}

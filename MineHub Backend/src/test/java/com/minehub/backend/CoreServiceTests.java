@@ -13,6 +13,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 
@@ -30,6 +33,7 @@ import static org.mockito.Mockito.*;
  * @author Lunerith
  * @since 1.0.0-SNAPSHOT
  */
+
 class CoreServiceTests {
 
     /** 初始化实体映射信息 */
@@ -96,6 +100,29 @@ class CoreServiceTests {
         verifyNoInteractions(mapper);
     }
 
+    /**
+     * 验证保留名称和控制字符会在访问数据库前被拒绝
+     *
+     * @param name 文件名
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"CON.jar", "lpt1.jar", "a\nb\n.jar", "a.jar.", "test.exe"})
+    void rejectsInvalidNames(String name) {
+        assertEquals(400, assertThrows(BusinessException.class,
+                () -> service.update(1L, new CoreUpdateDTO(name, null))).getCode());
+        verifyNoInteractions(mapper);
+    }
+
+    /** 验证数据库未命中原路径时恢复文件 */
+    @Test
+    void restoresFileOnConflict() {
+        when(mapper.update(isNull(), any())).thenReturn(0);
+        assertEquals(409, assertThrows(BusinessException.class,
+                () -> service.update(1L, new CoreUpdateDTO("renamed.jar", null))).getCode());
+        assertTrue(Files.exists(file));
+        assertFalse(Files.exists(file.resolveSibling("renamed.jar")));
+    }
+
     /** 验证核心详情和不存在的核心 */
     @Test
     void getsCoreDetail() {
@@ -106,7 +133,7 @@ class CoreServiceTests {
     /** 验证删除核心记录和文件 */
     @Test
     void deletesCoreAndFile() throws IOException {
-        when(mapper.delete(any(Wrapper.class))).thenReturn(1);
+        when(mapper.delete(ArgumentMatchers.<Wrapper<CoreEntity>>any())).thenReturn(1);
         service.delete(1L);
         assertFalse(Files.exists(file));
         try (var files = Files.list(file.getParent())) { assertEquals(0, files.count()); }
@@ -115,7 +142,7 @@ class CoreServiceTests {
     /** 验证删除记录失败时恢复文件 */
     @Test
     void restoresFileWhenDatabaseDeleteFails() throws IOException {
-        when(mapper.delete(any(Wrapper.class))).thenThrow(new IllegalStateException("database failure"));
+        when(mapper.delete(ArgumentMatchers.<Wrapper<CoreEntity>>any())).thenThrow(new IllegalStateException("database failure"));
         assertThrows(IllegalStateException.class, () -> service.delete(1L));
         assertEquals("test", Files.readString(file));
         try (var files = Files.list(file.getParent())) { assertEquals(1, files.count()); }
@@ -126,6 +153,6 @@ class CoreServiceTests {
     void preservesRecordWhenFileIsMissing() throws IOException {
         Files.delete(file);
         assertThrows(BusinessException.class, () -> service.delete(1L));
-        verify(mapper, never()).delete(any(Wrapper.class));
+        verify(mapper, never()).delete(ArgumentMatchers.<Wrapper<CoreEntity>>any());
     }
 }

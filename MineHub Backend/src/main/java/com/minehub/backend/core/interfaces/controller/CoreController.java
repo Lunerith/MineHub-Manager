@@ -49,7 +49,7 @@ public class CoreController {
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) throws IOException {
         coreService.delete(id);
-        return Result.success(null);
+        return Result.success();
     }
 
     /**

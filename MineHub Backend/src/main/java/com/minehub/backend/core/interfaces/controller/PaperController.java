@@ -29,11 +29,7 @@ public class PaperController {
 
     private final PaperService paperService;  // Paper 服务
 
-    /**
-     * 获取 Paper 项目及版本信息
-     *
-     * @return Paper 项目及版本信息
-     */
+    /** 获取 Paper 项目及版本信息 */
     @GetMapping("/versions")
     public Result<PaperProjectVO> getVersions() { return Result.success(paperService.getVersions()); }
 
