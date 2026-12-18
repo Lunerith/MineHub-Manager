@@ -84,6 +84,7 @@ class InstanceEndpointTests {
         JsonNode created = request("POST", "/instance",
                 "{\"name\":\"主服\",\"coreId\":1,\"javaId\":1,\"port\":25565,\"remark\":\"测试\"}", 200);
         long id = created.path("id").longValue();
+        assertEquals("stopped", created.path("state").asString());
         Path directory = dataDirectory.resolve("instances").resolve(Long.toString(id));
         assertTrue(Files.isRegularFile(directory.resolve(CORE_FILE)));
         assertEquals("core", Files.readString(directory.resolve(CORE_FILE)));
