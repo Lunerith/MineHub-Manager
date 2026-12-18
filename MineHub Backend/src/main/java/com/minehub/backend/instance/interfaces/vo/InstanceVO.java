@@ -1,0 +1,31 @@
+package com.minehub.backend.instance.interfaces.vo;
+
+import lombok.Builder;
+
+import java.time.LocalDateTime;
+
+/**
+ * 定义实例响应数据
+ *
+ * @param id         实例 ID
+ * @param name       实例名称
+ * @param coreId     使用的核心 ID
+ * @param javaId     使用的 Java 运行环境 ID
+ * @param port       服务端口
+ * @param remark     实例备注
+ * @param createTime 创建时间
+ *
+ * @author Lunerith
+ * @since 1.0.0-SNAPSHOT
+ */
+
+@Builder
+public record InstanceVO(
+        Long id,
+        String name,
+        Long coreId,
+        Long javaId,
+        Integer port,
+        String remark,
+        LocalDateTime createTime
+) {}

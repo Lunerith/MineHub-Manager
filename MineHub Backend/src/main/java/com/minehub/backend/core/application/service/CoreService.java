@@ -137,8 +137,9 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
      * 获取核心记录并统一处理记录不存在的情况
      *
      * @param id 核心 ID
+     * @return   核心记录
      */
-    private CoreEntity requireCore(Long id) {
+    public CoreEntity requireCore(Long id) {
         CoreEntity entity = getById(id);
         if (entity == null) throw new BusinessException(ResultCode.NOT_FOUND, "核心不存在");
         return entity;
@@ -164,7 +165,7 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
      * @return             核心文件路径
      * @throws IOException 文件路径解析失败
      */
-    private Path getFile(CoreEntity entity) throws IOException {
+    public Path getFile(CoreEntity entity) throws IOException {
         Path root = mineHubProperties.getDataDirectory();
         Path cores = root.resolve(CoreConstants.DIRECTORY);
         Path relative = Path.of(entity.getFilePath());
