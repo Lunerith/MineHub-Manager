@@ -5,7 +5,7 @@ spring:
   jackson:
     time-zone: Asia/Shanghai
   datasource:
-    url: jdbc:sqlite:${MINEHUB_DATA_DIR:./data}/MineHub_Database.db
+    url: jdbc:sqlite:${minehub.data-directory}/MineHub_Database.db
     driver-class-name: org.sqlite.JDBC
     hikari:
       minimum-idle: 1
@@ -75,8 +75,9 @@ logging:
     org.springframework: INFO
     com.baomidou.mybatisplus: INFO
 
-# 密码哈希配置
+# 项目配置
 minehub:
+  data-directory: ${MINEHUB_DATA_DIR:./data}
   security:
     password:
       algorithm: PBKDF2WithHmacSHA256

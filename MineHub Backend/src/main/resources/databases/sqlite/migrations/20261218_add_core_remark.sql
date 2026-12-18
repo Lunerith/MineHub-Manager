@@ -1,0 +1,2 @@
+-- 为已存在的核心表增加备注字段, 升级时执行一次
+ALTER TABLE MC_CORES ADD COLUMN REMARK VARCHAR(500);
