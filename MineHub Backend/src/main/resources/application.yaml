@@ -26,6 +26,10 @@ spring:
     error:
       include-message: never
       include-stacktrace: never
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:databases/sqlite/schema.sql
 
 # Sa-Token 认证配置
 sa-token:
