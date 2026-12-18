@@ -32,6 +32,15 @@ public class InstanceStateService {
     private final Map<Long, InstanceState> states = new ConcurrentHashMap<>();  // 当前运行状态, 未登记视为已停止
 
     /**
+     * 登记新实例的初始状态
+     *
+     * @param instanceId 实例 ID
+     */
+    public synchronized void initialize(Long instanceId) {
+        states.putIfAbsent(instanceId, InstanceState.STOPPED);
+    }
+
+    /**
      * 获取实例状态, 未登记的实例视为已停止
      *
      * @param instanceId 实例 ID

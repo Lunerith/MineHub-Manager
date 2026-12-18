@@ -65,6 +65,18 @@ class InstanceStateServiceTests {
         assertEquals(InstanceState.STOPPED, stateService.getState(3L));
     }
 
+    /** 验证创建实例时登记初始状态且不覆盖已有状态 */
+    @Test
+    void initializesNewInstance() {
+        stateService.initialize(6L);
+        assertEquals(InstanceState.STOPPED, stateService.getState(6L));
+
+        stateService.markStarting(6L);
+        stateService.initialize(6L);
+        assertEquals(InstanceState.STARTING, stateService.getState(6L));
+        verify(messageService, times(1)).sendToTopic(eq("instances"), eq("instance-state"), any());
+    }
+
     /** 验证批量查询和状态清理 */
     @Test
     void returnsStatesAndRemoves() {
