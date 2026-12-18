@@ -50,6 +50,9 @@ public class AuthService {
         }
     }
 
+    /** 退出当前登录会话 */
+    public void logout() { StpUtil.logout(); }
+
     /**
      * 修改当前用户密码
      *

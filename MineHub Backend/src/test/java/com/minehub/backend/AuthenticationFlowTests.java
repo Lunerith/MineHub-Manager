@@ -45,11 +45,12 @@ class AuthenticationFlowTests {
 
     private final HttpClient client = HttpClient.newHttpClient();
 
-    /** 验证单账户初始化, 登录和修改密码 */
+    /** 验证单账户初始化, 登录, 退出和修改密码 */
     @Test
     void initializesAndAuthenticatesSingleAccount() throws Exception {
         assertFalse(request("GET", "/setup/status", null, null).at("/data/initialized").booleanValue());
         assertCode(401, request("GET", "/system", null, null));
+        assertCode(401, request("POST", "/auth/logout", null, null));
         assertCode(401, request("PATCH", "/auth/password", "{\"oldPassword\":\"password1\",\"newPassword\":\"password2\"}", null));
         assertCode(400, request("POST", "/setup", "{\"username\":\"admin\",\"password\":\"short\"}", null));
         assertCode(200, request("POST", "/setup", "{\"username\":\"admin\",\"password\":\"password1\",\"nickname\":\"管理员\"}", null));
@@ -96,6 +97,12 @@ class AuthenticationFlowTests {
         assertCode(401, request("GET", "/user/current", null, token));
         assertCode(401, request("POST", "/auth/login", "{\"username\":\"admin\",\"password\":\"password1\"}", null));
         assertCode(200, request("POST", "/auth/login", "{\"username\":\"admin\",\"password\":\"password2\"}", null));
+
+        JsonNode relogin = request("POST", "/auth/login", "{\"username\":\"admin\",\"password\":\"password2\"}", null);
+        assertCode(200, relogin);
+        String newToken = relogin.at("/data/token").asString();
+        assertCode(200, request("POST", "/auth/logout", null, newToken));
+        assertCode(401, request("GET", "/user/current", null, newToken));
     }
 
     /**

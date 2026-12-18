@@ -36,6 +36,13 @@ public class AuthController {
     @PostMapping("/login")
     public Result<LoginVO> login(@Valid @RequestBody LoginDTO dto) { return Result.success(authService.login(dto)); }
 
+    /** 退出当前登录会话 */
+    @PostMapping("/logout")
+    public Result<Void> logout() {
+        authService.logout();
+        return Result.success();
+    }
+
     /**
      * 修改当前用户密码
      *
