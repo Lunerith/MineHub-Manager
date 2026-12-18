@@ -16,10 +16,6 @@ import java.nio.file.Path;
 @ConfigurationProperties(prefix = "minehub")
 public record MineHubProperties(Path dataDirectory) {
 
-    /**
-     * 获取规范化的运行数据根目录
-     *
-     * @return 运行数据根目录
-     */
+    /** 获取规范化的运行数据根目录 */
     public Path getDataDirectory() { return dataDirectory.toAbsolutePath().normalize(); }
 }

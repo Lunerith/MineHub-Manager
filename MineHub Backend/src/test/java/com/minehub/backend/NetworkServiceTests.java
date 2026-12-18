@@ -2,6 +2,7 @@ package com.minehub.backend;
 
 import com.minehub.backend.common.application.NetworkService;
 import com.minehub.backend.common.infrastructure.config.HttpClientConfig;
+import com.minehub.backend.common.infrastructure.properties.HttpClientProperties;
 import com.minehub.backend.common.infrastructure.utils.HashUtils;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -16,6 +17,7 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
@@ -27,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author Lunerith
  * @since 1.0.0-SNAPSHOT
  */
+
 class NetworkServiceTests {
 
     private static final String CONTENT_SHA256 = "14de27469ad0da9aeab2bf8beb626fe34925501275dc2e563b4ec9e0c32a2f1b";
@@ -36,6 +39,7 @@ class NetworkServiceTests {
 
     private HttpServer server;
     private NetworkService networkService;
+    private final AtomicReference<String> rawPath = new AtomicReference<>();
     private final AtomicReference<String> userAgent = new AtomicReference<>();
 
     /** 启动本地测试服务 */
@@ -43,9 +47,10 @@ class NetworkServiceTests {
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/file", exchange -> {
+            rawPath.set(exchange.getRequestURI().getRawPath());
             userAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
             byte[] content = "下载内容".getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, content.length);
+            exchange.sendResponseHeaders(200, rawPath.get().endsWith("/chunked") ? 0 : content.length);
             try (var output = exchange.getResponseBody()) { output.write(content); }
         });
         server.createContext("/missing", exchange -> {
@@ -53,7 +58,9 @@ class NetworkServiceTests {
             exchange.close();
         });
         server.start();
-        networkService = new NetworkService(new HttpClientConfig().restClient());
+        networkService = new NetworkService(new HttpClientConfig().restClient(
+                new HttpClientProperties(Duration.ofSeconds(5), Duration.ofSeconds(30),
+                        "MineHub-Manager/1.0.0 (https://github.com/Lunerith/MineHub-Manager)")));
     }
 
     /** 关闭本地测试服务 */
@@ -68,6 +75,22 @@ class NetworkServiceTests {
         assertEquals("下载内容", Files.readString(file));
         assertTrue(userAgent.get().contains("MineHub-Manager/1.0.0"));
         assertOnlyFile(file.getParent(), file);
+    }
+
+    /** 验证上游链接中已编码的加号保持原样 */
+    @Test
+    void preservesEncodedDownloadPath() throws IOException {
+        String path = "/file/jdk-21.0.13.1%2B2/runtime.zip";
+        networkService.download(url(path), directory.resolve("runtime.zip"), CONTENT_SHA256);
+        assertEquals(path, rawPath.get());
+    }
+
+    /** 验证分块响应未声明总长度时仍按实际内容校验 */
+    @Test
+    void verifiesChunkedDownload() throws IOException {
+        Path file = directory.resolve("chunked.jar");
+        networkService.download(url("/file/chunked"), file, CONTENT_SHA256.toUpperCase(java.util.Locale.ROOT));
+        assertEquals("下载内容", Files.readString(file));
     }
 
     /** 验证请求失败时清理临时文件 */

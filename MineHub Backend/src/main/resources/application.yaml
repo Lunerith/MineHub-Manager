@@ -78,6 +78,12 @@ logging:
 # 项目配置
 minehub:
   data-directory: ${MINEHUB_DATA_DIR:./data}
+  http-client:
+    connect-timeout: 5s
+    read-timeout: 30s
+    user-agent: MineHub-Manager/1.0.0 (https://github.com/Lunerith/MineHub-Manager)
+  cors:
+    allowed-origin: http://localhost:5173
   security:
     password:
       algorithm: PBKDF2WithHmacSHA256
