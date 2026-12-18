@@ -26,28 +26,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/user")
 public class UserController {
 
-    private final UserService userService;
-
-    /**
-     * 创建用户
-     *
-     * @param dto   创建用户请求参数
-     * @return      用户信息
-     */
-    @PostMapping
-    public Result<UserVO> createUser(@Valid @RequestBody UserCreateDTO dto) {
-        return Result.success(userService.create(dto));
-    }
-
+    private final UserService userService;  // 用户服务
+    
     /**
      * 获取当前登录用户信息
      *
      * @return 当前用户信息
      */
     @GetMapping("/current")
-    public Result<UserVO> getCurrentUser() {
-        return Result.success(userService.getCurrentUser());
-    }
+    public Result<UserVO> getCurrentUser() { return Result.success(userService.getCurrentUser()); }
 
     /**
      * 更新当前用户昵称
@@ -56,7 +43,5 @@ public class UserController {
      * @return      更新后的用户信息
      */
     @PatchMapping("/current")
-    public Result<UserVO> updateCurrentUser(@Valid @RequestBody UserUpdateDTO dto) {
-        return Result.success(userService.updateCurrentUser(dto));
-    }
+    public Result<UserVO> updateCurrentUser(@Valid @RequestBody UserUpdateDTO dto) { return Result.success(userService.updateCurrentUser(dto)); }
 }
