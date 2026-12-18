@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;  // 用户服务
-    
+
     /**
      * 获取当前登录用户信息
      *

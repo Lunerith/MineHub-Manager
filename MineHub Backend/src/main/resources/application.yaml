@@ -4,9 +4,6 @@ spring:
     name: MineHub Backend
   jackson:
     time-zone: Asia/Shanghai
-  mvc:
-    problemdetails:
-      enabled: true
   datasource:
     url: jdbc:sqlite:${MINEHUB_DATA_DIR:./data}/MineHub_Database.db
     driver-class-name: org.sqlite.JDBC
