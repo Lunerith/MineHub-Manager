@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.util.List;
 
 /**
  * 提供 Java 运行环境下载和管理接口
@@ -31,6 +32,10 @@ import java.io.IOException;
 public class JavaRuntimeController {
 
     private final JavaRuntimeService runtimeService;  // Java 运行环境服务
+
+    /** 获取已安装的 Java 运行环境列表 */
+    @GetMapping
+    public Result<List<JavaRuntimeVO>> getList() { return Result.success(runtimeService.getList()); }
 
     /**
      * 下载并安装指定大版本的 Java 运行环境

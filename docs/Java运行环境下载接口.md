@@ -4,7 +4,7 @@
 
 > 说明 MineHub 管理 Java 运行环境的接口, 以及下载 Eclipse Temurin 所用的 Adoptium API.
 
-**文档状态**: 已实现下载, 详情, 备注更新和删除接口.
+**文档状态**: 已实现下载, 列表, 详情, 备注更新和删除接口.
 
 **阅读导航**: [MineHub 接口](#minehub-接口) | [基本信息](#基本信息) | [查询可用版本](#查询可用版本) | [查询运行环境信息](#查询运行环境信息) | [获取下载文件](#获取下载文件) | [接入流程](#接入流程) | [验证记录](#验证记录)
 
@@ -17,11 +17,14 @@
 | 操作 | 方法 | 路径 | 请求体示例 |
 | --- | --- | --- | --- |
 | 下载并安装 | POST | `/api/java/downloads` | `{"majorVersion": 21}` |
+| 查询列表 | GET | `/api/java` | 无 |
 | 查看详情 | GET | `/api/java/{id}` | 无 |
 | 更新备注 | PATCH | `/api/java/{id}` | `{"remark": "主服"}` |
 | 删除环境 | DELETE | `/api/java/{id}` | 无 |
 
 下载时填写 8 到 99 之间的整数大版本号. 实际可用版本由上游构建决定. 每次成功安装都会生成独立目录和记录. 后续请求使用返回的 `data.id`.
+
+列表返回全部已安装环境, 按创建时间倒序. 列表项字段与详情一致.
 
 下载, 详情和更新成功时, `data` 包含 `id`, `vendor`, `majorVersion`, `version`, `os`, `architecture`, `imageType`, `jvmImpl`, `javaPath`, `remark` 和 `createTime`. `javaPath` 为相对数据根目录的路径.
 

@@ -84,9 +84,10 @@ class JavaRuntimeEndpointTests {
         }).when(installer).install(eq(binary), any(Path.class));
     }
 
-    /** 验证四个接口均需登录 */
+    /** 验证所有接口均需登录 */
     @Test
     void requiresLogin() throws Exception {
+        request("GET", "/java", null, 401);
         request("POST", "/java/downloads", "{\"majorVersion\":21}", 401);
         request("GET", "/java/1", null, 401);
         request("PATCH", "/java/1", "{\"remark\":null}", 401);
@@ -114,6 +115,9 @@ class JavaRuntimeEndpointTests {
         Path executable = dataDirectory.resolve(relative);
         assertTrue(Files.isRegularFile(executable));
         assertEquals(installed, request("GET", url, null, 200));
+        JsonNode runtimes = request("GET", "/java", null, 200);
+        assertEquals(1, runtimes.size());
+        assertEquals(installed, runtimes.path(0));
 
         String update = "{\"remark\":\"主服\",\"javaPath\":\"other\",\"majorVersion\":17}";
         assertEquals("主服", request("PATCH", url, update, 200).path("remark").asString());
@@ -145,6 +149,7 @@ class JavaRuntimeEndpointTests {
         request("GET", url, null, 404);
         request("PATCH", url, update, 404);
         request("DELETE", url, null, 404);
+        assertEquals(0, request("GET", "/java", null, 200).size());
     }
 
     /**

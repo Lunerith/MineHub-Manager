@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -51,6 +52,15 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
     public CoreVO getDetail(Long id) {
         CoreEntity entity = requireCore(id);
         return CoreAssembler.toVO(entity);
+    }
+
+    /** 获取全部核心信息, 按创建时间倒序 */
+    public List<CoreVO> getList() {
+        return list(Wrappers.<CoreEntity>lambdaQuery()
+                .orderByDesc(CoreEntity::getCreateTime, CoreEntity::getId))
+                .stream()
+                .map(CoreAssembler::toVO)
+                .toList();
     }
 
     /**

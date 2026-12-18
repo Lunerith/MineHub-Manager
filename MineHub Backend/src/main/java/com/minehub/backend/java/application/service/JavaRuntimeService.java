@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -91,6 +92,15 @@ public class JavaRuntimeService {
      * @param id 运行环境 ID
      */
     public JavaRuntimeVO getDetail(Long id) { return JavaRuntimeAssembler.toVO(requireRuntime(id)); }
+
+    /** 获取全部运行环境, 按创建时间倒序 */
+    public List<JavaRuntimeVO> getList() {
+        return runtimeMapper.selectList(Wrappers.<JavaRuntimeEntity>lambdaQuery()
+                        .orderByDesc(JavaRuntimeEntity::getCreateTime, JavaRuntimeEntity::getId))
+                .stream()
+                .map(JavaRuntimeAssembler::toVO)
+                .toList();
+    }
 
     /**
      * 仅更新备注和更新时间, 空白备注统一清空

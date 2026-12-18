@@ -71,6 +71,7 @@ class AuthenticationFlowTests {
         String token = login.at("/data/token").asString();
         assertFalse(token.isBlank());
 
+        assertTrue(request("GET", "/core", null, token).at("/data").isArray());
         JsonNode system = request("GET", "/system", null, token);
         assertCode(200, system);
         assertEquals(System.getProperty("os.name"), system.at("/data/system/osName").asString());

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.util.List;
 
 /**
  * 提供核心管理接口
@@ -29,6 +30,10 @@ import java.io.IOException;
 public class CoreController {
 
     private final CoreService coreService;  // 核心服务
+
+    /** 获取核心列表 */
+    @GetMapping
+    public Result<List<CoreVO>> getList() { return Result.success(coreService.getList()); }
 
     /**
      * 获取核心详情
