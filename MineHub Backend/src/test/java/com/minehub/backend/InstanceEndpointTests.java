@@ -130,6 +130,9 @@ class InstanceEndpointTests {
         request("PATCH", "/instance/" + id, "{\"name\":\"\",\"port\":25570}", 400);
         request("PATCH", "/instance/999", "{\"name\":\"无\",\"port\":25570}", 404);
         request("GET", "/instance/999/logs", null, 404);
+        request("POST", "/instance/999/start", null, 404);
+        request("POST", "/instance/" + id + "/stop", null, 409);
+        request("POST", "/instance/" + id + "/command", "{\"command\":\"list\"}", 409);
 
         request("DELETE", "/instance/" + id, null, 200);
         assertFalse(Files.exists(directory));
