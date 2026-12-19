@@ -43,6 +43,14 @@ class InstanceStateServiceTests {
         verify(messageService, times(4)).sendToTopic(eq("instances"), eq("instance-state"), any());
     }
 
+    /** 验证推送失败不会中断状态流转 */
+    @Test
+    void keepsStateWhenPushFails() {
+        doThrow(new IllegalStateException("push failed")).when(messageService).sendToTopic(anyString(), anyString(), any());
+        assertDoesNotThrow(() -> stateService.markStarting(1L));
+        assertEquals(InstanceState.STARTING, stateService.getState(1L));
+    }
+
     /** 验证非法流转返回冲突错误且状态不变 */
     @Test
     void rejectsInvalidTransition() {

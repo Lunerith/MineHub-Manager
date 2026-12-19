@@ -53,6 +53,7 @@ public class InstanceControlService {
     private final JavaRuntimeInstaller installer;                 // Java 运行环境校验
     private final InstanceConfigFiles configFiles;                // 实例配置读取
     private final MineHubProperties mineHubProperties;            // 项目配置
+    private final InstanceOperationLocks operationLocks;    // 实例操作协调
     private final InstanceStateService stateService;              // 实例状态流转
     private final InstanceLogService logService;                  // 实例日志缓存
     private final InstanceProcessService processService;          // 实例进程操作
@@ -66,11 +67,13 @@ public class InstanceControlService {
      * @throws IOException 实例文件读取失败
      */
     public InstanceVO start(Long id) throws IOException {
-        InstanceEntity instance = requireInstance(id);
-        LaunchCommand command = prepare(instance);
-        stateService.markStarting(id);
-        executor.submit(() -> launch(instance, command));
-        return InstanceAssembler.toVO(instance, stateService.getState(id));
+        synchronized (operationLocks.forInstance(id)) {
+            InstanceEntity instance = requireInstance(id);
+            LaunchCommand command = prepare(instance);
+            stateService.markStarting(id);
+            executor.submit(() -> launch(instance, command));
+            return InstanceAssembler.toVO(instance, stateService.getState(id));
+        }
     }
 
     /**
@@ -94,17 +97,19 @@ public class InstanceControlService {
      * @throws IOException 实例文件读取失败
      */
     public InstanceVO restart(Long id) throws IOException {
-        InstanceEntity instance = requireInstance(id);
-        LaunchCommand command = prepare(instance);
-        InstanceState state = stateService.getState(id);
-        if (state == InstanceState.STOPPED || state == InstanceState.ERROR) {
-            stateService.markStarting(id);
-            executor.submit(() -> launch(instance, command));
-        } else {
-            stateService.markStopping(id);
-            executor.submit(() -> stopThenLaunch(instance, command));
+        synchronized (operationLocks.forInstance(id)) {
+            InstanceEntity instance = requireInstance(id);
+            LaunchCommand command = prepare(instance);
+            InstanceState state = stateService.getState(id);
+            if (state == InstanceState.STOPPED || state == InstanceState.ERROR) {
+                stateService.markStarting(id);
+                executor.submit(() -> launch(instance, command));
+            } else {
+                stateService.markStopping(id);
+                executor.submit(() -> stopThenLaunch(instance, command));
+            }
+            return InstanceAssembler.toVO(instance, stateService.getState(id));
         }
-        return InstanceAssembler.toVO(instance, stateService.getState(id));
     }
 
     /**
@@ -200,14 +205,16 @@ public class InstanceControlService {
             if (stateService.getState(id) == InstanceState.STOPPING) stateService.markError(id);
             return;
         }
-        if (stateService.getState(id) == InstanceState.STOPPING) stateService.markStopped(id);
-
-        try {
-            stateService.markStarting(id);
-            launch(instance, command);
-        } catch (BusinessException exception) {
-            log.warn("实例重启失败, 实例 ID: {}", id, exception);
+        synchronized (operationLocks.forInstance(id)) {
+            try {
+                if (stateService.getState(id) == InstanceState.STOPPING) stateService.markStopped(id);
+                stateService.markStarting(id);
+            } catch (BusinessException exception) {
+                log.warn("实例重启失败, 实例 ID: {}", id, exception);
+                return;
+            }
         }
+        launch(instance, command);
     }
 
     /**
@@ -216,15 +223,17 @@ public class InstanceControlService {
      * @param id 实例 ID
      */
     private void handleExit(Long id) {
-        try {
-            InstanceState state = stateService.getState(id);
-            switch (state) {
-                case STOPPING -> stateService.markStopped(id);
-                case STARTING, RUNNING -> stateService.markError(id);
-                default -> { }
+        synchronized (stateService) {
+            try {
+                InstanceState state = stateService.getState(id);
+                // 停止中的最终状态由停止任务更新, 避免重启期间被删除
+                switch (state) {
+                    case STARTING, RUNNING -> stateService.markError(id);
+                    default -> { }
+                }
+            } catch (BusinessException exception) {
+                log.warn("实例退出后状态更新失败, 实例 ID: {}", id, exception);
             }
-        } catch (BusinessException exception) {
-            log.warn("实例退出后状态更新失败, 实例 ID: {}", id, exception);
         }
     }
 
@@ -246,9 +255,11 @@ public class InstanceControlService {
      * @param id 实例 ID
      */
     private void markError(Long id) {
-        if (stateService.getState(id) != InstanceState.STARTING) return;
-        try { stateService.markError(id); }
-        catch (BusinessException exception) { log.warn("实例异常状态更新失败, 实例 ID: {}", id, exception); }
+        synchronized (stateService) {
+            if (stateService.getState(id) != InstanceState.STARTING) return;
+            try { stateService.markError(id); }
+            catch (BusinessException exception) { log.warn("实例异常状态更新失败, 实例 ID: {}", id, exception); }
+        }
     }
 
     /**

@@ -7,6 +7,7 @@ import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
 import com.minehub.backend.common.infrastructure.utils.FileUtils;
 import com.minehub.backend.common.infrastructure.utils.PathUtils;
 import com.minehub.backend.common.interfaces.enums.ResultCode;
+import com.minehub.backend.instance.infrastructure.persistence.InstanceReferences;
 import com.minehub.backend.core.application.assembler.CoreAssembler;
 import com.minehub.backend.core.infrastructure.constants.CoreConstants;
 import com.minehub.backend.core.infrastructure.persistence.entity.CoreEntity;
@@ -41,6 +42,7 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
     private static final Pattern INVALID_CHARACTER = Pattern.compile("[\\\\/:*?\"<>|\\p{Cntrl}]");
     private static final Pattern RESERVED_NAME = Pattern.compile("(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?$");
 
+    private final InstanceReferences instanceReferences;    // 协调实例资源引用
     private final MineHubProperties mineHubProperties;    // 项目配置
 
     /**
@@ -70,23 +72,26 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
      * @throws IOException 文件操作失败
      */
     public synchronized void delete(Long id) throws IOException {
-        CoreEntity entity = requireCore(id);
-        Path source = getFile(entity);
-        Path temporaryFile = source.resolveSibling(".delete-" + UUID.randomUUID() + ".tmp");
+        synchronized (instanceReferences) {
+            CoreEntity entity = requireCore(id);
+            instanceReferences.requireUnusedCore(id);
+            Path source = getFile(entity);
+            Path temporaryFile = source.resolveSibling(".delete-" + UUID.randomUUID() + ".tmp");
 
-        // 暂存核心文件, 便于数据库操作失败时恢复
-        Files.move(source, temporaryFile);
-        try {
-            boolean removed = remove(Wrappers.<CoreEntity>lambdaQuery().eq(CoreEntity::getId, id).eq(CoreEntity::getFilePath, entity.getFilePath()));
-            if (!removed) throw new BusinessException(ResultCode.CONFLICT, "核心信息已发生变化");
-        } catch (RuntimeException exception) {
-            FileUtils.restore(temporaryFile, source, exception);
-            throw exception;
+            // 暂存核心文件, 便于数据库操作失败时恢复
+            Files.move(source, temporaryFile);
+            try {
+                boolean removed = remove(Wrappers.<CoreEntity>lambdaQuery().eq(CoreEntity::getId, id).eq(CoreEntity::getFilePath, entity.getFilePath()));
+                if (!removed) throw new BusinessException(ResultCode.CONFLICT, "核心信息已发生变化");
+            } catch (RuntimeException exception) {
+                FileUtils.restore(temporaryFile, source, exception);
+                throw exception;
+            }
+
+            // 删除记录后清理暂存文件
+            try { Files.delete(temporaryFile); }
+            catch (IOException exception) { throw new IOException("核心记录已删除, 暂存文件清理失败: " + temporaryFile, exception); }
         }
-
-        // 删除记录后清理暂存文件
-        try { Files.delete(temporaryFile); }
-        catch (IOException exception) { throw new IOException("核心记录已删除, 暂存文件清理失败: " + temporaryFile, exception); }
     }
 
     /**
@@ -98,39 +103,42 @@ public class CoreService extends ServiceImpl<CoreMapper, CoreEntity> {
      * @throws IOException 文件操作失败
      */
     public synchronized CoreVO update(Long id, CoreUpdateDTO dto) throws IOException {
-        String name = dto.fileName();
-        validateFileName(name);
+        synchronized (instanceReferences) {
+            String name = dto.fileName();
+            validateFileName(name);
 
-        CoreEntity entity = requireCore(id);
-        Path root = mineHubProperties.getDataDirectory();
-        Path source = getFile(entity);
-        Path target = source.resolveSibling(name);
-        boolean renamed = !name.equals(entity.getFileName());
-        if (renamed) {
-            try { Files.move(source, target); }
-            catch (FileAlreadyExistsException exception) { throw new BusinessException(ResultCode.CONFLICT, "目标核心文件已存在"); }
-        }
+            CoreEntity entity = requireCore(id);
+            Path root = mineHubProperties.getDataDirectory();
+            Path source = getFile(entity);
+            Path target = source.resolveSibling(name);
+            boolean renamed = !name.equals(entity.getFileName());
+            if (renamed) {
+                instanceReferences.requireUnusedCore(id);
+                try { Files.move(source, target); }
+                catch (FileAlreadyExistsException exception) { throw new BusinessException(ResultCode.CONFLICT, "目标核心文件已存在"); }
+            }
 
-        try {
-            LocalDateTime now = LocalDateTime.now();
-            String filePath = root.relativize(target).toString();
-            boolean updated = update(Wrappers.<CoreEntity>lambdaUpdate()
-                    .eq(CoreEntity::getId, id)
-                    .eq(CoreEntity::getFilePath, entity.getFilePath())
-                    .set(CoreEntity::getFileName, name)
-                    .set(CoreEntity::getFilePath, filePath)
-                    .set(CoreEntity::getRemark, dto.remark())
-                    .set(CoreEntity::getUpdateTime, now));
-            if (!updated) throw new BusinessException(ResultCode.CONFLICT, "核心信息已发生变化");
-            entity.setFileName(name);
-            entity.setFilePath(filePath);
-            entity.setRemark(dto.remark());
-            entity.setUpdateTime(now);
-        } catch (RuntimeException exception) {
-            if (renamed) FileUtils.restore(target, source, exception);
-            throw exception;
+            try {
+                LocalDateTime now = LocalDateTime.now();
+                String filePath = root.relativize(target).toString();
+                boolean updated = update(Wrappers.<CoreEntity>lambdaUpdate()
+                        .eq(CoreEntity::getId, id)
+                        .eq(CoreEntity::getFilePath, entity.getFilePath())
+                        .set(CoreEntity::getFileName, name)
+                        .set(CoreEntity::getFilePath, filePath)
+                        .set(CoreEntity::getRemark, dto.remark())
+                        .set(CoreEntity::getUpdateTime, now));
+                if (!updated) throw new BusinessException(ResultCode.CONFLICT, "核心信息已发生变化");
+                entity.setFileName(name);
+                entity.setFilePath(filePath);
+                entity.setRemark(dto.remark());
+                entity.setUpdateTime(now);
+            } catch (RuntimeException exception) {
+                if (renamed) FileUtils.restore(target, source, exception);
+                throw exception;
+            }
+            return CoreAssembler.toVO(entity);
         }
-        return CoreAssembler.toVO(entity);
     }
 
     /**

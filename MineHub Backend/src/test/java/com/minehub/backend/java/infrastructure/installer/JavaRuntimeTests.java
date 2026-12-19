@@ -5,6 +5,7 @@ import com.minehub.backend.common.infrastructure.enums.OperatingPlatform;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
 import com.minehub.backend.java.application.service.JavaRuntimeService;
+import com.minehub.backend.instance.infrastructure.persistence.InstanceReferences;
 import com.minehub.backend.java.infrastructure.client.AdoptiumClient;
 import com.minehub.backend.java.infrastructure.persistence.entity.JavaRuntimeEntity;
 import com.minehub.backend.java.infrastructure.persistence.mapper.JavaRuntimeMapper;
@@ -54,7 +55,7 @@ class JavaRuntimeTests {
     /** 使用本地 ZIP 样本覆盖实际解压和移动流程, 不运行样本文件 */
     @BeforeEach
     void prepareRuntime() throws IOException {
-        service = new JavaRuntimeService(client, installer, mapper, new MineHubProperties(directory));
+        service = new JavaRuntimeService(client, installer, mapper, mock(InstanceReferences.class), new MineHubProperties(directory));
         when(client.getAsset(eq(21), anyString(), anyString())).thenReturn(asset);
         doNothing().when(installer).verifyJava(any());
         doAnswer(call -> {

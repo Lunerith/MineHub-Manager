@@ -7,6 +7,7 @@ import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
 import com.minehub.backend.common.infrastructure.security.PasswordHasher;
 import com.minehub.backend.core.application.service.CoreService;
+import com.minehub.backend.instance.infrastructure.persistence.InstanceReferences;
 import com.minehub.backend.core.application.service.PaperService;
 import com.minehub.backend.core.infrastructure.client.PaperClient;
 import com.minehub.backend.core.infrastructure.persistence.mapper.CoreMapper;
@@ -60,6 +61,9 @@ class ConflictTests {
 
     @Autowired
     private CoreMapper coreMapper;
+
+    @Autowired
+    private InstanceReferences instanceReferences;
 
     @MockitoSpyBean
     private PasswordHasher passwordHasher;
@@ -141,7 +145,7 @@ class ConflictTests {
         PaperService paper = new PaperService(coreMapper, network, properties, new PaperClient(network));
         PaperDownloadDTO dto = new PaperDownloadDTO("1.21.4");
         CoreVO result = paper.download(dto);
-        CoreService cores = new CoreService(properties);
+        CoreService cores = new CoreService(instanceReferences, properties);
         ReflectionTestUtils.setField(cores, "baseMapper", coreMapper);
         cores.update(result.id(), new CoreUpdateDTO("renamed.jar", null));
 

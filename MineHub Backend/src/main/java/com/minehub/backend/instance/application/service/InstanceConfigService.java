@@ -34,6 +34,7 @@ public class InstanceConfigService {
 
     private static final Pattern KEY_PATTERN = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
+    private final InstanceOperationLocks operationLocks;  // 协调实例操作
     private final InstanceMapper instanceMapper;          // 实例数据访问
     private final InstanceConfigFiles configFiles;        // 配置文件读写
     private final MineHubProperties mineHubProperties;    // 项目配置
@@ -46,10 +47,12 @@ public class InstanceConfigService {
      * @throws IOException 文件读写失败
      */
     public InstanceConfigVO getConfig(Long id) throws IOException {
-        InstanceEntity instance = requireInstance(id);
-        Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
-        configFiles.initializeIfAbsent(directory, instance.getName(), instance.getPort());
-        return read(directory);
+        synchronized (operationLocks.forInstance(id)) {
+            InstanceEntity instance = requireInstance(id);
+            Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
+            configFiles.initializeIfAbsent(directory, instance.getName(), instance.getPort());
+            return read(directory);
+        }
     }
 
     /**
@@ -61,11 +64,13 @@ public class InstanceConfigService {
      * @throws IOException 文件读写失败
      */
     public InstanceConfigVO updateEula(Long id, EulaUpdateDTO dto) throws IOException {
-        InstanceEntity instance = requireInstance(id);
-        Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
-        configFiles.initializeIfAbsent(directory, instance.getName(), instance.getPort());
-        configFiles.writeEula(directory, dto.eula());
-        return read(directory);
+        synchronized (operationLocks.forInstance(id)) {
+            InstanceEntity instance = requireInstance(id);
+            Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
+            configFiles.initializeIfAbsent(directory, instance.getName(), instance.getPort());
+            configFiles.writeEula(directory, dto.eula());
+            return read(directory);
+        }
     }
 
     /**
@@ -77,49 +82,51 @@ public class InstanceConfigService {
      * @throws IOException 文件读写失败
      */
     public InstanceConfigVO updateProperties(Long id, PropertiesUpdateDTO dto) throws IOException {
-        InstanceEntity instance = requireInstance(id);
-        Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
-        configFiles.initializeIfAbsent(directory, instance.getName(), instance.getPort());
+        synchronized (operationLocks.forInstance(id)) {
+            InstanceEntity instance = requireInstance(id);
+            Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
+            configFiles.initializeIfAbsent(directory, instance.getName(), instance.getPort());
 
-        Map<String, String> properties = new TreeMap<>(configFiles.readProperties(directory));
-        properties.putIfAbsent(InstanceConstants.SERVER_PORT_KEY, Integer.toString(instance.getPort()));
+            Map<String, String> properties = new TreeMap<>(configFiles.readProperties(directory));
+            properties.putIfAbsent(InstanceConstants.SERVER_PORT_KEY, Integer.toString(instance.getPort()));
 
-        for (Map.Entry<String, String> entry : dto.properties().entrySet()) {
-            String key = entry.getKey();
-            if (key == null || !KEY_PATTERN.matcher(key).matches()) {
-                throw new BusinessException(ResultCode.BAD_REQUEST, "配置键无效");
-            }
-
-            String value = entry.getValue();
-            if (value == null || value.isEmpty()) {
-                if (InstanceConstants.SERVER_PORT_KEY.equals(key)) {
-                    throw new BusinessException(ResultCode.BAD_REQUEST, "server-port 不能删除");
+            for (Map.Entry<String, String> entry : dto.properties().entrySet()) {
+                String key = entry.getKey();
+                if (key == null || !KEY_PATTERN.matcher(key).matches()) {
+                    throw new BusinessException(ResultCode.BAD_REQUEST, "配置键无效");
                 }
-                properties.remove(key);
-            } else {
-                properties.put(key, value);
-            }
-        }
 
-        int port = parsePort(properties.get(InstanceConstants.SERVER_PORT_KEY));
-        byte[] snapshot = configFiles.readPropertiesBytes(directory);
-        configFiles.writeProperties(directory, properties);
-
-        // 配置文件写入成功后同步实例端口, 数据库失败时恢复文件
-        if (port != instance.getPort()) {
-            try {
-                int updated = instanceMapper.update(null, Wrappers.<InstanceEntity>lambdaUpdate()
-                        .eq(InstanceEntity::getId, id)
-                        .eq(InstanceEntity::getPort, instance.getPort())
-                        .set(InstanceEntity::getPort, port)
-                        .set(InstanceEntity::getUpdateTime, LocalDateTime.now()));
-                if (updated != 1) throw new BusinessException(ResultCode.CONFLICT, "实例信息已发生变化");
-            } catch (RuntimeException exception) {
-                configFiles.restoreProperties(directory, snapshot, exception);
-                throw exception;
+                String value = entry.getValue();
+                if (value == null || value.isEmpty()) {
+                    if (InstanceConstants.SERVER_PORT_KEY.equals(key)) {
+                        throw new BusinessException(ResultCode.BAD_REQUEST, "server-port 不能删除");
+                    }
+                    properties.remove(key);
+                } else {
+                    properties.put(key, value);
+                }
             }
+
+            int port = parsePort(properties.get(InstanceConstants.SERVER_PORT_KEY));
+            byte[] snapshot = configFiles.readPropertiesBytes(directory);
+            configFiles.writeProperties(directory, properties);
+
+            // 配置文件写入成功后同步实例端口, 数据库失败时恢复文件
+            if (port != instance.getPort()) {
+                try {
+                    int updated = instanceMapper.update(null, Wrappers.<InstanceEntity>lambdaUpdate()
+                            .eq(InstanceEntity::getId, id)
+                            .eq(InstanceEntity::getPort, instance.getPort())
+                            .set(InstanceEntity::getPort, port)
+                            .set(InstanceEntity::getUpdateTime, LocalDateTime.now()));
+                    if (updated != 1) throw new BusinessException(ResultCode.CONFLICT, "实例信息已发生变化");
+                } catch (RuntimeException exception) {
+                    configFiles.restoreProperties(directory, snapshot, exception);
+                    throw exception;
+                }
+            }
+            return read(directory);
         }
-        return read(directory);
     }
 
     /**

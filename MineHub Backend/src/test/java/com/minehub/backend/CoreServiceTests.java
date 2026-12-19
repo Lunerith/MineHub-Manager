@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.minehub.backend.common.infrastructure.exception.BusinessException;
 import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
 import com.minehub.backend.core.application.service.CoreService;
+import com.minehub.backend.instance.infrastructure.persistence.InstanceReferences;
 import com.minehub.backend.core.infrastructure.persistence.entity.CoreEntity;
 import com.minehub.backend.core.infrastructure.persistence.mapper.CoreMapper;
 import com.minehub.backend.core.interfaces.dto.CoreUpdateDTO;
@@ -55,7 +56,7 @@ class CoreServiceTests {
         Files.createDirectories(file.getParent());
         Files.writeString(file, "test");
         mapper = mock(CoreMapper.class);
-        service = new CoreService(new MineHubProperties(directory));
+        service = new CoreService(mock(InstanceReferences.class), new MineHubProperties(directory));
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
         CoreEntity entity = CoreEntity.builder().id(1L).fileName("original.jar")
                 .filePath(directory.relativize(file).toString()).build();

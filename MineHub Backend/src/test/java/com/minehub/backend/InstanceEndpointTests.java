@@ -91,6 +91,10 @@ class InstanceEndpointTests {
         assertEquals("core", Files.readString(directory.resolve(CORE_FILE)));
 
         request("POST", "/instance", "{\"name\":\"主服\",\"coreId\":1,\"javaId\":1,\"port\":25566}", 409);
+        request("PATCH", "/core/1", "{\"fileName\":\"renamed.jar\"}", 409);
+        request("DELETE", "/core/1", null, 409);
+        request("DELETE", "/java/1", null, 409);
+        assertTrue(Files.isRegularFile(directory.resolve(CORE_FILE)));
 
         JsonNode list = request("GET", "/instance", null, 200);
         assertEquals(1, list.size());

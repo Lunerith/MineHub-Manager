@@ -8,6 +8,7 @@ import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
 import com.minehub.backend.common.infrastructure.utils.FileUtils;
 import com.minehub.backend.common.infrastructure.utils.PathUtils;
 import com.minehub.backend.common.interfaces.enums.ResultCode;
+import com.minehub.backend.instance.infrastructure.persistence.InstanceReferences;
 import com.minehub.backend.java.application.assembler.JavaRuntimeAssembler;
 import com.minehub.backend.java.infrastructure.client.AdoptiumClient;
 import com.minehub.backend.java.infrastructure.constants.JavaRuntimeConstants;
@@ -41,6 +42,7 @@ public class JavaRuntimeService {
     private final AdoptiumClient adoptiumClient;          // 上游构建查询
     private final JavaRuntimeInstaller installer;         // 运行环境安装和路径校验
     private final JavaRuntimeMapper runtimeMapper;        // 运行环境数据访问
+    private final InstanceReferences instanceReferences;    // 协调实例资源引用
     private final MineHubProperties mineHubProperties;    // 项目配置
 
     /**
@@ -132,25 +134,28 @@ public class JavaRuntimeService {
      * @throws IOException 目录操作失败
      */
     public synchronized void delete(Long id) throws IOException {
-        JavaRuntimeEntity entity = requireRuntime(id);
-        Path root = mineHubProperties.getDataDirectory();
-        Path directory = installer.resolveDirectory(root, entity.getJavaPath(), entity.getMajorVersion());
-        Path temporary = directory.resolveSibling(".delete-" + UUID.randomUUID());
+        synchronized (instanceReferences) {
+            JavaRuntimeEntity entity = requireRuntime(id);
+            instanceReferences.requireUnusedRuntime(id);
+            Path root = mineHubProperties.getDataDirectory();
+            Path directory = installer.resolveDirectory(root, entity.getJavaPath(), entity.getMajorVersion());
+            Path temporary = directory.resolveSibling(".delete-" + UUID.randomUUID());
 
-        FileUtils.moveDirectory(directory, temporary);
-        try {
-            int removed = runtimeMapper.delete(Wrappers.<JavaRuntimeEntity>lambdaQuery()
-                    .eq(JavaRuntimeEntity::getId, id)
-                    .eq(JavaRuntimeEntity::getJavaPath, entity.getJavaPath()));
-            if (removed != 1) throw new BusinessException(ResultCode.CONFLICT, "Java 运行环境信息已发生变化");
-        } catch (RuntimeException exception) {
-            FileUtils.restore(temporary, directory, exception);
-            throw exception;
+            FileUtils.moveDirectory(directory, temporary);
+            try {
+                int removed = runtimeMapper.delete(Wrappers.<JavaRuntimeEntity>lambdaQuery()
+                        .eq(JavaRuntimeEntity::getId, id)
+                        .eq(JavaRuntimeEntity::getJavaPath, entity.getJavaPath()));
+                if (removed != 1) throw new BusinessException(ResultCode.CONFLICT, "Java 运行环境信息已发生变化");
+            } catch (RuntimeException exception) {
+                FileUtils.restore(temporary, directory, exception);
+                throw exception;
+            }
+
+            // 删除记录后仅清理本次暂存的目录
+            try { FileUtils.deleteDirectory(temporary); }
+            catch (IOException exception) { throw new IOException("Java 运行环境记录已删除, 暂存目录清理失败: " + temporary, exception); }
         }
-
-        // 删除记录后仅清理本次暂存的目录
-        try { FileUtils.deleteDirectory(temporary); }
-        catch (IOException exception) { throw new IOException("Java 运行环境记录已删除, 暂存目录清理失败: " + temporary, exception); }
     }
 
     /**

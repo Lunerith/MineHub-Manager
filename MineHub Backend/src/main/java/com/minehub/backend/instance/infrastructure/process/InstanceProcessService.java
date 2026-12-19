@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -114,14 +115,17 @@ public class InstanceProcessService {
         return session.process.isAlive();
     }
 
-    /** 应用关闭时终止所有实例进程 */
+    /** 应用关闭时并发执行正常停止流程 */
     @PreDestroy
     public void shutdown() {
-        sessions.forEach((instanceId, session) -> {
-            log.info("应用关闭, 终止实例进程, 实例 ID: {}, PID: {}", instanceId, session.process.pid());
-            session.process.destroyForcibly();
-        });
-        sessions.clear();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Long instanceId : List.copyOf(sessions.keySet())) {
+                executor.submit(() -> {
+                    log.info("应用关闭, 停止实例进程, 实例 ID: {}", instanceId);
+                    if (stop(instanceId)) log.warn("应用关闭时实例进程未能停止, 实例 ID: {}", instanceId);
+                });
+            }
+        }
     }
 
     /** 封装单个实例进程及其读写线程 */

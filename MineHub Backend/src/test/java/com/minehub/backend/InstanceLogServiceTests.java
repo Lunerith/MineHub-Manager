@@ -42,6 +42,16 @@ class InstanceLogServiceTests {
         verify(messageService, times(600)).sendToTopic(eq("instances/1/logs"), eq("instance-log"), any());
     }
 
+    /** 验证推送失败时仍保留日志且后续日志可以继续写入 */
+    @Test
+    void keepsLogsWhenPushFails() {
+        when(instanceMapper.selectById(1L)).thenReturn(InstanceEntity.builder().id(1L).build());
+        doThrow(new IllegalStateException("push failed")).when(messageService).sendToTopic(anyString(), anyString(), any());
+        assertDoesNotThrow(() -> logService.append(1L, "first"));
+        assertDoesNotThrow(() -> logService.append(1L, "second"));
+        assertEquals(List.of("first", "second"), logService.getLogs(1L).lines());
+    }
+
     /** 验证实例不存在时查询历史返回 404 */
     @Test
     void rejectsUnknownInstance() {

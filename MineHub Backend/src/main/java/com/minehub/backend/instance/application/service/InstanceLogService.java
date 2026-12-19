@@ -8,6 +8,7 @@ import com.minehub.backend.instance.infrastructure.persistence.entity.InstanceEn
 import com.minehub.backend.instance.infrastructure.persistence.mapper.InstanceMapper;
 import com.minehub.backend.instance.interfaces.vo.InstanceLogVO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayDeque;
@@ -23,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * @since 1.0.0-SNAPSHOT
  */
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InstanceLogService {
@@ -47,7 +49,8 @@ public class InstanceLogService {
             history.addLast(line);
             if (history.size() > InstanceConstants.LOG_HISTORY_LIMIT) history.removeFirst();
         }
-        messageService.sendToTopic(topic(instanceId), LOG_EVENT, Map.of("id", instanceId, "line", line));
+        try { messageService.sendToTopic(topic(instanceId), LOG_EVENT, Map.of("id", instanceId, "line", line)); }
+        catch (RuntimeException exception) { log.warn("实例日志推送失败, 实例 ID: {}", instanceId, exception); }
     }
 
     /**

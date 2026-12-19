@@ -8,8 +8,11 @@ import com.minehub.backend.core.application.service.CoreService;
 import com.minehub.backend.core.infrastructure.persistence.entity.CoreEntity;
 import com.minehub.backend.instance.application.service.InstanceControlService;
 import com.minehub.backend.instance.application.service.InstanceLogService;
+import com.minehub.backend.instance.application.service.InstanceOperationLocks;
+import com.minehub.backend.instance.application.service.InstanceService;
 import com.minehub.backend.instance.application.service.InstanceStateService;
 import com.minehub.backend.instance.infrastructure.enums.InstanceState;
+import com.minehub.backend.instance.infrastructure.persistence.InstanceReferences;
 import com.minehub.backend.instance.infrastructure.persistence.entity.InstanceEntity;
 import com.minehub.backend.instance.infrastructure.persistence.mapper.InstanceMapper;
 import com.minehub.backend.instance.infrastructure.process.InstanceProcessService;
@@ -26,6 +29,8 @@ import org.mockito.ArgumentCaptor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -56,15 +61,19 @@ class InstanceControlServiceTests {
 
     private InstanceStateService stateService;
     private InstanceControlService controlService;
+    private InstanceService instanceService;
     private Path instanceDirectory;
 
     /** 准备可启动的实例记录和实例目录 */
     @BeforeEach
     void setUp() throws IOException {
         stateService = new InstanceStateService(messageService);
+        InstanceOperationLocks operationLocks = new InstanceOperationLocks();
         InstanceLogService logService = new InstanceLogService(messageService, instanceMapper);
         controlService = new InstanceControlService(instanceMapper, coreService, runtimeMapper, installer,
-                configFiles, new MineHubProperties(dataDirectory), stateService, logService, processService);
+                configFiles, new MineHubProperties(dataDirectory), operationLocks, stateService, logService, processService);
+        instanceService = new InstanceService(instanceMapper, coreService, runtimeMapper, installer, configFiles,
+                processService, operationLocks, stateService, logService, mock(InstanceReferences.class), new MineHubProperties(dataDirectory));
 
         instanceDirectory = dataDirectory.resolve("instances/1");
         Files.createDirectories(instanceDirectory);
@@ -109,6 +118,19 @@ class InstanceControlServiceTests {
         awaitState(InstanceState.ERROR);
     }
 
+    /** 验证主动停止期间的退出回调不会覆盖停止状态 */
+    @Test
+    void preservesStoppingStateOnProcessExit() throws Exception {
+        controlService.start(1L);
+        CapturedCallbacks callbacks = captureStart();
+        callbacks.output().accept("Done (1s)");
+        awaitState(InstanceState.RUNNING);
+        stateService.markStopping(1L);
+
+        callbacks.exit().accept(0);
+        assertEquals(InstanceState.STOPPING, stateService.getState(1L));
+    }
+
     /** 验证未同意 EULA 时拒绝启动 */
     @Test
     void rejectsStartWithoutEula() throws Exception {
@@ -130,6 +152,41 @@ class InstanceControlServiceTests {
         controlService.stop(1L);
 
         awaitState(InstanceState.STOPPED);
+    }
+
+    /** 验证异常状态下仍有进程运行时拒绝删除 */
+    @Test
+    void rejectsDeletionWhileErrorProcessIsAlive() {
+        stateService.markStarting(1L);
+        stateService.markError(1L);
+        when(processService.isRunning(1L)).thenReturn(true);
+
+        BusinessException exception = assertThrows(BusinessException.class, () -> instanceService.delete(1L));
+        assertEquals(ResultCode.CONFLICT.getCode(), exception.getCode());
+        verify(instanceMapper, never()).deleteById(anyLong());
+        assertTrue(Files.exists(instanceDirectory));
+    }
+
+    /** 验证启动准备期间删除等待状态变更并拒绝删除 */
+    @Test
+    void preventsDeletionDuringStartPreparation() throws Exception {
+        CountDownLatch preparing = new CountDownLatch(1);
+        CountDownLatch proceed = new CountDownLatch(1);
+        when(configFiles.readEula(instanceDirectory)).thenAnswer(invocation -> {
+            preparing.countDown();
+            assertTrue(proceed.await(3, TimeUnit.SECONDS));
+            return true;
+        });
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = executor.submit(() -> controlService.start(1L));
+            assertTrue(preparing.await(3, TimeUnit.SECONDS));
+            var deletion = executor.submit(() -> assertThrows(BusinessException.class, () -> instanceService.delete(1L)));
+            proceed.countDown();
+            start.get(3, TimeUnit.SECONDS);
+            assertEquals(ResultCode.CONFLICT.getCode(), deletion.get(3, TimeUnit.SECONDS).getCode());
+            verify(instanceMapper, never()).deleteById(anyLong());
+        }
     }
 
     /** 验证未运行时拒绝发送命令, 运行中转发去除首尾空白的命令 */

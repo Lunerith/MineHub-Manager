@@ -7,6 +7,7 @@ import com.minehub.backend.common.infrastructure.properties.MineHubProperties;
 import com.minehub.backend.common.infrastructure.utils.FileUtils;
 import com.minehub.backend.common.infrastructure.utils.PathUtils;
 import com.minehub.backend.common.interfaces.enums.ResultCode;
+import com.minehub.backend.instance.infrastructure.persistence.InstanceReferences;
 import com.minehub.backend.core.application.service.CoreService;
 import com.minehub.backend.core.infrastructure.persistence.entity.CoreEntity;
 import com.minehub.backend.instance.application.assembler.InstanceAssembler;
@@ -14,6 +15,7 @@ import com.minehub.backend.instance.infrastructure.constants.InstanceConstants;
 import com.minehub.backend.instance.infrastructure.enums.InstanceState;
 import com.minehub.backend.instance.infrastructure.persistence.entity.InstanceEntity;
 import com.minehub.backend.instance.infrastructure.persistence.mapper.InstanceMapper;
+import com.minehub.backend.instance.infrastructure.process.InstanceProcessService;
 import com.minehub.backend.instance.infrastructure.utils.InstanceConfigFiles;
 import com.minehub.backend.instance.interfaces.dto.InstanceCreateDTO;
 import com.minehub.backend.instance.interfaces.dto.InstanceUpdateDTO;
@@ -50,8 +52,11 @@ public class InstanceService {
     private final JavaRuntimeMapper runtimeMapper;        // Java 运行环境数据访问
     private final JavaRuntimeInstaller installer;         // Java 运行环境文件校验
     private final InstanceConfigFiles configFiles;        // 实例配置文件读写
+    private final InstanceProcessService processService;  // 实例进程状态
+    private final InstanceOperationLocks operationLocks;    // 实例操作协调
     private final InstanceStateService stateService;      // 实例运行状态
     private final InstanceLogService logService;          // 实例日志缓存
+    private final InstanceReferences instanceReferences;    // 协调实例资源引用
     private final MineHubProperties mineHubProperties;    // 项目配置
 
     /** 获取全部实例, 按创建时间倒序 */
@@ -80,45 +85,48 @@ public class InstanceService {
      * @throws IOException 目录或文件操作失败
      */
     public synchronized InstanceVO create(InstanceCreateDTO dto) throws IOException {
-        String name = dto.name();
-        if (nameExists(name)) throw new BusinessException(ResultCode.CONFLICT, "实例名称已存在");
+        synchronized (instanceReferences) {
+            String name = dto.name();
+            if (nameExists(name)) throw new BusinessException(ResultCode.CONFLICT, "实例名称已存在");
 
-        // 校验核心文件与 Java 运行环境仍然可用
-        CoreEntity core = coreService.requireCore(dto.coreId());
-        Path source = coreService.getFile(core);
-        JavaRuntimeEntity runtime = runtimeMapper.selectById(dto.javaId());
-        if (runtime == null) throw new BusinessException(ResultCode.NOT_FOUND, "Java 运行环境不存在");
-        Path root = mineHubProperties.getDataDirectory();
-        installer.resolveDirectory(root, runtime.getJavaPath(), runtime.getMajorVersion());
+            // 校验核心文件与 Java 运行环境仍然可用
+            CoreEntity core = coreService.requireCore(dto.coreId());
+            Path source = coreService.getFile(core);
+            JavaRuntimeEntity runtime = runtimeMapper.selectById(dto.javaId());
+            if (runtime == null) throw new BusinessException(ResultCode.NOT_FOUND, "Java 运行环境不存在");
+            Path root = mineHubProperties.getDataDirectory();
+            installer.resolveDirectory(root, runtime.getJavaPath(), runtime.getMajorVersion());
 
-        // 目录以实例 ID 命名, 后续改名不影响文件位置
-        long id = IdWorker.getId();
-        Path directory = root.resolve(InstanceConstants.DIRECTORY).resolve(Long.toString(id));
+            // 目录以实例 ID 命名, 后续改名不影响文件位置
+            long id = IdWorker.getId();
+            Path directory = root.resolve(InstanceConstants.DIRECTORY).resolve(Long.toString(id));
 
-        try {
-            PathUtils.createDirectories(root, directory);
-            Files.copy(source, directory.resolve(core.getFileName()));
-            configFiles.initializeIfAbsent(directory, name, dto.port());
+            PathUtils.createDirectories(root, directory.getParent());
+            Files.createDirectory(directory);
+            try {
+                Files.copy(source, directory.resolve(core.getFileName()));
+                configFiles.initializeIfAbsent(directory, name, dto.port());
 
-            InstanceEntity entity = InstanceEntity.builder()
-                    .id(id)
-                    .name(name)
-                    .coreId(core.getId())
-                    .javaId(runtime.getId())
-                    .port(dto.port())
-                    .remark(dto.remark())
-                    .build();
-            if (instanceMapper.insert(entity) != 1) throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "实例信息保存失败");
-            stateService.initialize(id);
-            return InstanceAssembler.toVO(entity, InstanceState.STOPPED);
-        } catch (IOException | RuntimeException exception) {
-            FileUtils.cleanupDirectory(directory, exception);
+                InstanceEntity entity = InstanceEntity.builder()
+                        .id(id)
+                        .name(name)
+                        .coreId(core.getId())
+                        .javaId(runtime.getId())
+                        .port(dto.port())
+                        .remark(dto.remark())
+                        .build();
+                if (instanceMapper.insert(entity) != 1) throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "实例信息保存失败");
+                stateService.initialize(id);
+                return InstanceAssembler.toVO(entity, InstanceState.STOPPED);
+            } catch (IOException | RuntimeException exception) {
+                FileUtils.cleanupDirectory(directory, exception);
 
-            // 并发创建同名实例时由唯一约束兜底
-            if (exception instanceof DataAccessException && nameExists(name)) {
-                throw new BusinessException(ResultCode.CONFLICT, "实例名称已存在");
+                // 并发创建同名实例时由唯一约束兜底
+                if (exception instanceof DataAccessException && nameExists(name)) {
+                    throw new BusinessException(ResultCode.CONFLICT, "实例名称已存在");
+                }
+                throw exception;
             }
-            throw exception;
         }
     }
 
@@ -130,46 +138,48 @@ public class InstanceService {
      * @return             更新后的实例信息
      * @throws IOException 配置文件写入失败
      */
-    public synchronized InstanceVO update(Long id, InstanceUpdateDTO dto) throws IOException {
-        InstanceEntity entity = requireInstance(id);
-        String name = dto.name();
-        if (!name.equals(entity.getName()) && nameExists(name)) {
-            throw new BusinessException(ResultCode.CONFLICT, "实例名称已存在");
-        }
-
-        // 先同步配置文件中的端口, 数据库失败时恢复原内容
-        boolean portChanged = !dto.port().equals(entity.getPort());
-        Path directory = null;
-        byte[] snapshot = null;
-        if (portChanged) {
-            directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
-            snapshot = configFiles.readPropertiesBytes(directory);
-            configFiles.updatePort(directory, dto.port());
-        }
-
-        try {
-            int updated = instanceMapper.update(null, Wrappers.<InstanceEntity>lambdaUpdate()
-                    .eq(InstanceEntity::getId, id)
-                    .eq(InstanceEntity::getName, entity.getName())
-                    .set(InstanceEntity::getName, name)
-                    .set(InstanceEntity::getPort, dto.port())
-                    .set(InstanceEntity::getRemark, dto.remark())
-                    .set(InstanceEntity::getUpdateTime, LocalDateTime.now()));
-            if (updated != 1) throw new BusinessException(ResultCode.CONFLICT, "实例信息已发生变化");
-        } catch (RuntimeException exception) {
-            if (portChanged) configFiles.restoreProperties(directory, snapshot, exception);
-
-            // 并发修改为同名实例时由唯一约束兜底
-            if (exception instanceof DataAccessException && nameExists(name)) {
+    public InstanceVO update(Long id, InstanceUpdateDTO dto) throws IOException {
+        synchronized (operationLocks.forInstance(id)) {
+            InstanceEntity entity = requireInstance(id);
+            String name = dto.name();
+            if (!name.equals(entity.getName()) && nameExists(name)) {
                 throw new BusinessException(ResultCode.CONFLICT, "实例名称已存在");
             }
-            throw exception;
-        }
 
-        entity.setName(name);
-        entity.setPort(dto.port());
-        entity.setRemark(dto.remark());
-        return InstanceAssembler.toVO(entity, stateService.getState(id));
+            // 先同步配置文件中的端口, 数据库失败时恢复原内容
+            boolean portChanged = !dto.port().equals(entity.getPort());
+            Path directory = null;
+            byte[] snapshot = null;
+            if (portChanged) {
+                directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
+                snapshot = configFiles.readPropertiesBytes(directory);
+                configFiles.updatePort(directory, dto.port());
+            }
+
+            try {
+                int updated = instanceMapper.update(null, Wrappers.<InstanceEntity>lambdaUpdate()
+                        .eq(InstanceEntity::getId, id)
+                        .eq(InstanceEntity::getName, entity.getName())
+                        .set(InstanceEntity::getName, name)
+                        .set(InstanceEntity::getPort, dto.port())
+                        .set(InstanceEntity::getRemark, dto.remark())
+                        .set(InstanceEntity::getUpdateTime, LocalDateTime.now()));
+                if (updated != 1) throw new BusinessException(ResultCode.CONFLICT, "实例信息已发生变化");
+            } catch (RuntimeException exception) {
+                if (portChanged) configFiles.restoreProperties(directory, snapshot, exception);
+
+                // 并发修改为同名实例时由唯一约束兜底
+                if (exception instanceof DataAccessException && nameExists(name)) {
+                    throw new BusinessException(ResultCode.CONFLICT, "实例名称已存在");
+                }
+                throw exception;
+            }
+
+            entity.setName(name);
+            entity.setPort(dto.port());
+            entity.setRemark(dto.remark());
+            return InstanceAssembler.toVO(entity, stateService.getState(id));
+        }
     }
 
     /**
@@ -178,32 +188,37 @@ public class InstanceService {
      * @param id           实例 ID
      * @throws IOException 目录操作失败
      */
-    public synchronized void delete(Long id) throws IOException {
-        InstanceEntity entity = requireInstance(id);
-        InstanceState state = stateService.getState(id);
-        if (state != InstanceState.STOPPED && state != InstanceState.ERROR) {
-            throw new BusinessException(ResultCode.CONFLICT, "实例运行中, 请先停止");
-        }
+    public void delete(Long id) throws IOException {
+        synchronized (operationLocks.forInstance(id)) {
+            InstanceEntity entity = requireInstance(id);
+            InstanceState state = stateService.getState(id);
+            if ((state != InstanceState.STOPPED && state != InstanceState.ERROR) || processService.isRunning(id)) {
+                throw new BusinessException(ResultCode.CONFLICT, "实例运行中, 请先停止");
+            }
 
-        Path root = mineHubProperties.getDataDirectory();
-        Path directory = root.resolve(InstanceConstants.DIRECTORY).resolve(Long.toString(entity.getId()));
-        Path temporary = directory.resolveSibling(".delete-" + UUID.randomUUID());
-        boolean present = Files.exists(directory, LinkOption.NOFOLLOW_LINKS);
+            Path root = mineHubProperties.getDataDirectory();
+            Path directory = root.resolve(InstanceConstants.DIRECTORY).resolve(Long.toString(entity.getId()));
+            Path temporary = directory.resolveSibling(".delete-" + UUID.randomUUID());
+            boolean present = Files.exists(directory, LinkOption.NOFOLLOW_LINKS);
 
-        if (present) FileUtils.moveDirectory(directory, temporary);
-        try {
-            if (instanceMapper.deleteById(id) != 1) throw new BusinessException(ResultCode.CONFLICT, "实例信息已发生变化");
-        } catch (RuntimeException exception) {
-            if (present) FileUtils.restore(temporary, directory, exception);
-            throw exception;
-        }
-        stateService.remove(id);
-        logService.remove(id);
+            if (present) {
+                PathUtils.createDirectories(root, directory);
+                FileUtils.moveDirectory(directory, temporary);
+            }
+            try {
+                if (instanceMapper.deleteById(id) != 1) throw new BusinessException(ResultCode.CONFLICT, "实例信息已发生变化");
+            } catch (RuntimeException exception) {
+                if (present) FileUtils.restore(temporary, directory, exception);
+                throw exception;
+            }
+            stateService.remove(id);
+            logService.remove(id);
 
-        // 删除记录后仅清理本次暂存的目录
-        if (present) {
-            try { FileUtils.deleteDirectory(temporary); }
-            catch (IOException exception) { throw new IOException("实例记录已删除, 暂存目录清理失败: " + temporary, exception); }
+            // 删除记录后仅清理本次暂存的目录
+            if (present) {
+                try { FileUtils.deleteDirectory(temporary); }
+                catch (IOException exception) { throw new IOException("实例记录已删除, 暂存目录清理失败: " + temporary, exception); }
+            }
         }
     }
 

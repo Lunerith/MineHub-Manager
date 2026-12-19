@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class InstanceStateService {
 
+
     private static final String INSTANCE_TOPIC = "instances";     // 状态变更广播主题
     private static final String STATE_EVENT = "instance-state";   // 状态变更消息类型
 
@@ -118,6 +119,7 @@ public class InstanceStateService {
 
         states.put(instanceId, target);
         log.info("实例状态变更成功, 实例 ID: {}, 原状态: {}, 新状态: {}", instanceId, current.getCode(), target.getCode());
-        messageService.sendToTopic(INSTANCE_TOPIC, STATE_EVENT, Map.of("id", instanceId, "state", target.getCode()));
+        try { messageService.sendToTopic(INSTANCE_TOPIC, STATE_EVENT, Map.of("id", instanceId, "state", target.getCode())); }
+        catch (RuntimeException exception) { log.warn("实例状态推送失败, 实例 ID: {}", instanceId, exception); }
     }
 }
