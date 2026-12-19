@@ -86,6 +86,10 @@ class WebSocketEndpointTests {
             JsonNode queue = await(queues);
             assertEquals("user-event", queue.path("type").asString());
             assertEquals(2, queue.at("/data/value").intValue());
+
+            assertEquals(200, post("/auth/logout", "{}", token).path("code").intValue());
+            messageService.sendToTopic("test", "after-logout", Map.of("value", 3));
+            assertNull(topics.poll(1, TimeUnit.SECONDS));
         } finally {
             session.disconnect();
         }

@@ -76,6 +76,16 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     }
 
     /**
+     * 在推送时检查会话令牌是否仍有效
+     *
+     * @param registration 通道注册
+     */
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(authInterceptor.outbound());
+    }
+
+    /**
      * 使用与接口一致的 JSON 映射转换消息
      *
      * @param converters 消息转换器
