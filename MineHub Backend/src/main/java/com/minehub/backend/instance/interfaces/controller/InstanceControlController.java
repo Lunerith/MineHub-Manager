@@ -2,7 +2,9 @@ package com.minehub.backend.instance.interfaces.controller;
 
 import com.minehub.backend.common.interfaces.results.Result;
 import com.minehub.backend.instance.application.service.InstanceControlService;
+import com.minehub.backend.instance.application.service.InstanceRecoveryService;
 import com.minehub.backend.instance.interfaces.dto.InstanceCommandDTO;
+import com.minehub.backend.instance.interfaces.dto.InstanceStoppedConfirmationDTO;
 import com.minehub.backend.instance.interfaces.vo.InstanceVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ import java.io.IOException;
 public class InstanceControlController {
 
     private final InstanceControlService controlService;  // 实例控制编排
+    private final InstanceRecoveryService recoveryService;  // 运行保护解除
 
     /**
      * 异步启动实例
@@ -73,6 +76,20 @@ public class InstanceControlController {
     @PostMapping("/command")
     public Result<Void> sendCommand(@PathVariable Long id, @Valid @RequestBody InstanceCommandDTO dto) {
         controlService.sendCommand(id, dto.command());
+        return Result.success();
+    }
+
+    /**
+     * 在用户核实原进程已退出后解除身份未确认保护
+     *
+     * @param id           实例 ID
+     * @param dto          停止确认
+     * @return             操作结果
+     * @throws IOException 运行标记读取失败
+     */
+    @PostMapping("/confirm-stopped")
+    public Result<Void> confirmStopped(@PathVariable Long id, @Valid @RequestBody InstanceStoppedConfirmationDTO dto) throws IOException {
+        recoveryService.confirmStopped(id);
         return Result.success();
     }
 }

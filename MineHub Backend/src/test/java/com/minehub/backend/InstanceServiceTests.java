@@ -7,12 +7,14 @@ import com.minehub.backend.core.application.service.CoreService;
 import com.minehub.backend.core.infrastructure.persistence.entity.CoreEntity;
 import com.minehub.backend.instance.application.service.InstanceLogService;
 import com.minehub.backend.instance.application.service.InstanceOperationLocks;
+import com.minehub.backend.instance.application.service.InstanceRunProtection;
 import com.minehub.backend.instance.application.service.InstanceService;
 import com.minehub.backend.instance.application.service.InstanceStateService;
 import com.minehub.backend.instance.infrastructure.persistence.InstanceReferences;
 import com.minehub.backend.instance.infrastructure.persistence.entity.InstanceEntity;
 import com.minehub.backend.instance.infrastructure.persistence.mapper.InstanceMapper;
-import com.minehub.backend.instance.infrastructure.process.InstanceProcessService;
+import com.minehub.backend.instance.infrastructure.process.AgentSessionService;
+import com.minehub.backend.instance.infrastructure.process.InstanceRunFiles;
 import com.minehub.backend.instance.infrastructure.utils.InstanceConfigFiles;
 import com.minehub.backend.instance.interfaces.dto.InstanceCreateDTO;
 import com.minehub.backend.java.infrastructure.installer.JavaRuntimeInstaller;
@@ -50,7 +52,8 @@ class InstanceServiceTests {
         var states = new InstanceStateService(mock(MessageService.class));
         var logs = new InstanceLogService(mock(MessageService.class), mapper);
         var service = new InstanceService(mapper, cores, runtimes, installer, new InstanceConfigFiles(),
-                mock(InstanceProcessService.class), new InstanceOperationLocks(), states, logs,
+                mock(AgentSessionService.class), new InstanceOperationLocks(),
+                new InstanceRunProtection(new InstanceRunFiles(), new MineHubProperties(root)), states, logs,
                 mock(InstanceReferences.class), new MineHubProperties(root));
         Path existing = Files.createDirectories(root.resolve("instances/1"));
         Path marker = Files.writeString(existing.resolve("world.dat"), "existing");

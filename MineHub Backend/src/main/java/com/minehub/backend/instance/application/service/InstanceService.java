@@ -15,7 +15,7 @@ import com.minehub.backend.instance.infrastructure.constants.InstanceConstants;
 import com.minehub.backend.instance.infrastructure.enums.InstanceState;
 import com.minehub.backend.instance.infrastructure.persistence.entity.InstanceEntity;
 import com.minehub.backend.instance.infrastructure.persistence.mapper.InstanceMapper;
-import com.minehub.backend.instance.infrastructure.process.InstanceProcessService;
+import com.minehub.backend.instance.infrastructure.process.AgentSessionService;
 import com.minehub.backend.instance.infrastructure.utils.InstanceConfigFiles;
 import com.minehub.backend.instance.interfaces.dto.InstanceCreateDTO;
 import com.minehub.backend.instance.interfaces.dto.InstanceUpdateDTO;
@@ -52,8 +52,9 @@ public class InstanceService {
     private final JavaRuntimeMapper runtimeMapper;        // Java 运行环境数据访问
     private final JavaRuntimeInstaller installer;         // Java 运行环境文件校验
     private final InstanceConfigFiles configFiles;        // 实例配置文件读写
-    private final InstanceProcessService processService;  // 实例进程状态
+    private final AgentSessionService processService;      // 实例进程状态
     private final InstanceOperationLocks operationLocks;    // 实例操作协调
+    private final InstanceRunProtection runProtection;    // 运行标记保护
     private final InstanceStateService stateService;      // 实例运行状态
     private final InstanceLogService logService;          // 实例日志缓存
     private final InstanceReferences instanceReferences;    // 协调实例资源引用
@@ -195,6 +196,7 @@ public class InstanceService {
             if ((state != InstanceState.STOPPED && state != InstanceState.ERROR) || processService.isRunning(id)) {
                 throw new BusinessException(ResultCode.CONFLICT, "实例运行中, 请先停止");
             }
+            runProtection.requireInactive(id);
 
             Path root = mineHubProperties.getDataDirectory();
             Path directory = root.resolve(InstanceConstants.DIRECTORY).resolve(Long.toString(entity.getId()));

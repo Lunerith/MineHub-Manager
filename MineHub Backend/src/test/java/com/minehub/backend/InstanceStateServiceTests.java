@@ -26,6 +26,22 @@ class InstanceStateServiceTests {
     private final MessageService messageService = mock(MessageService.class);
     private final InstanceStateService stateService = new InstanceStateService(messageService);
 
+    /** 验证退出状态与停止任务的最终状态处理权 */
+    @Test
+    void handlesExitWithoutReleasingStoppingEarly() {
+        stateService.markStarting(9L);
+        stateService.markRunning(9L);
+        stateService.markStopping(9L);
+        stateService.markExited(9L, false);
+        assertEquals(InstanceState.STOPPING, stateService.getState(9L));
+        stateService.markExited(9L, true);
+        assertEquals(InstanceState.STOPPED, stateService.getState(9L));
+        stateService.markStarting(9L);
+        stateService.markConnectionError(9L);
+        stateService.markExited(9L, true);
+        assertEquals(InstanceState.ERROR, stateService.getState(9L));
+    }
+
     /** 验证启动到停止的完整流转和每次变更推送 */
     @Test
     void transitionsThroughLifecycle() {
@@ -71,6 +87,32 @@ class InstanceStateServiceTests {
         assertEquals(InstanceState.STARTING, stateService.getState(3L));
         stateService.markStopped(3L);
         assertEquals(InstanceState.STOPPED, stateService.getState(3L));
+    }
+
+    /** 验证运行中连接中断后不允许按已停止重新启动 */
+    @Test
+    void protectsConnectionError() {
+        stateService.markStarting(7L);
+        stateService.markRunning(7L);
+        stateService.markConnectionError(7L);
+        assertEquals(InstanceState.CONNECTION_ERROR, stateService.getState(7L));
+        assertThrows(BusinessException.class, () -> stateService.markStarting(7L));
+        assertThrows(BusinessException.class, () -> stateService.markStopping(7L));
+    }
+
+    /** 验证仅连接异常状态可由认证重连恢复 */
+    @Test
+    void restoresAuthenticatedConnection() {
+        stateService.markStarting(8L);
+        stateService.markConnectionError(8L);
+        stateService.restoreConnection(8L, false);
+        assertEquals(InstanceState.STARTING, stateService.getState(8L));
+        stateService.markConnectionError(8L);
+        stateService.restoreConnection(8L, true);
+        assertEquals(InstanceState.RUNNING, stateService.getState(8L));
+        stateService.markStopping(8L);
+        stateService.restoreConnection(8L, true);
+        assertEquals(InstanceState.STOPPING, stateService.getState(8L));
     }
 
     /** 验证创建实例时登记初始状态且不覆盖已有状态 */

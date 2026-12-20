@@ -13,6 +13,7 @@ import lombok.experimental.UtilityClass;
 public class CoreConstants {
 
     public static final String PAPER = "PAPER";            // Paper 核心入库时使用的类型编码
+    public static final String FORGE = "FORGE";            // Forge 核心类型编码
     public static final String DIRECTORY = "cores";        // 数据目录下存放核心文件的子目录
     public static final String JAR_EXTENSION = ".jar";     // 核心文件名必须包含的扩展名
     public static final int VERSION_MAX_LENGTH = 64;       // Paper 版本号的最大长度

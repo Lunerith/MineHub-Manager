@@ -34,6 +34,13 @@
 
     <!-- Spring Boot parent 统一管理 Spring 生态和常用依赖版本 -->
     <dependencies>
+        <!-- Agent 在后端打包时作为资源随构建发布 -->
+        <dependency>
+            <groupId>com.minehub</groupId>
+            <artifactId>agent</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
         <!-- DTO 参数校验 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -119,6 +126,30 @@
     <!-- 项目构建、编译和打包配置 -->
     <build>
         <plugins>
+            <!-- 将 Agent JAR 保存为后端可提取的独立资源 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-agent</id>
+                        <phase>process-resources</phase>
+                        <goals><goal>copy</goal></goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>com.minehub</groupId>
+                                    <artifactId>agent</artifactId>
+                                    <version>${revision}</version>
+                                    <outputDirectory>${project.build.outputDirectory}/minehub</outputDirectory>
+                                    <destFileName>agent.jar</destFileName>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <!-- Spring Boot 打包和构建信息 -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>

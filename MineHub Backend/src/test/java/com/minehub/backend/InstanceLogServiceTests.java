@@ -69,4 +69,18 @@ class InstanceLogServiceTests {
 
         assertTrue(logService.getLogs(3L).lines().isEmpty());
     }
+
+    /** 验证连续性提示不会被历史滚动或临时等待提示覆盖 */
+    @Test
+    void retainsContinuityNoticeAcrossHistoryAndWaiting() {
+        when(instanceMapper.selectById(4L)).thenReturn(InstanceEntity.builder().id(4L).build());
+        logService.setNotice(4L, "日志可能不连续");
+        logService.setWaiting(4L, "等待日志");
+        for (int index = 0; index < 600; index++) logService.append(4L, "line-" + index);
+        assertEquals("日志可能不连续", logService.getLogs(4L).notice());
+        logService.clearWaiting(4L, "等待日志");
+        assertEquals("日志可能不连续", logService.getLogs(4L).notice());
+        logService.remove(4L);
+        assertNull(logService.getLogs(4L).notice());
+    }
 }

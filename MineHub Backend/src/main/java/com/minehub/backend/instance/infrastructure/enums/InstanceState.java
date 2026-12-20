@@ -18,7 +18,9 @@ public enum InstanceState {
     STARTING("starting"),
     RUNNING("running"),
     STOPPING("stopping"),
-    ERROR("error");
+    ERROR("error"),
+    CONNECTION_ERROR("connection_error"),
+    IDENTITY_UNCONFIRMED("identity_unconfirmed");
 
     private final String code;
 
@@ -30,10 +32,12 @@ public enum InstanceState {
     public boolean canTransitionTo(InstanceState target) {
         return switch (this) {
             case STOPPED -> target == STARTING;
-            case STARTING -> target == RUNNING || target == STOPPED || target == ERROR;
-            case RUNNING -> target == STOPPING || target == ERROR;
-            case STOPPING -> target == STOPPED || target == ERROR;
+            case STARTING -> target == RUNNING || target == STOPPED || target == ERROR || target == CONNECTION_ERROR;
+            case RUNNING -> target == STOPPING || target == ERROR || target == CONNECTION_ERROR;
+            case STOPPING -> target == STOPPED || target == ERROR || target == CONNECTION_ERROR;
             case ERROR -> target == STARTING || target == STOPPED;
+            case CONNECTION_ERROR -> target == STOPPED || target == ERROR;
+            case IDENTITY_UNCONFIRMED -> target == STOPPED;
         };
     }
 
