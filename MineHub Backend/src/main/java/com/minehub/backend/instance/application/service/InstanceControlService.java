@@ -57,6 +57,7 @@ public class InstanceControlService {
      */
     public InstanceVO start(Long id) throws IOException {
         synchronized (operationLocks.forInstance(id)) {
+            operationLocks.requireAvailable(id);
             InstanceEntity instance = requireInstance(id);
             InstanceLaunchCommand command = commandFactory.prepare(instance);
             runProtection.requireInactive(id);
@@ -89,6 +90,7 @@ public class InstanceControlService {
      */
     public InstanceVO restart(Long id) throws IOException {
         synchronized (operationLocks.forInstance(id)) {
+            operationLocks.requireAvailable(id);
             InstanceEntity instance = requireInstance(id);
             InstanceLaunchCommand command = commandFactory.prepare(instance);
             InstanceState state = stateService.getState(id);
@@ -204,6 +206,7 @@ public class InstanceControlService {
             return;
         }
         synchronized (operationLocks.forInstance(id)) {
+            operationLocks.requireAvailable(id);
             try {
                 if (stateService.getState(id) == InstanceState.STOPPING) stateService.markStopped(id);
                 stateService.markStarting(id);

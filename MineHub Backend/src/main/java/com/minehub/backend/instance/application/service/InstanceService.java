@@ -150,6 +150,7 @@ public class InstanceService {
      */
     public InstanceVO update(Long id, InstanceUpdateDTO dto) throws IOException {
         synchronized (operationLocks.forInstance(id)) {
+            operationLocks.requireAvailable(id);
             InstanceEntity entity = requireInstance(id);
             String name = dto.name();
             if (!name.equals(entity.getName()) && nameExists(name)) {
@@ -206,6 +207,7 @@ public class InstanceService {
      */
     public void delete(Long id) throws IOException {
         synchronized (operationLocks.forInstance(id)) {
+            operationLocks.requireAvailable(id);
             InstanceEntity entity = requireInstance(id);
             InstanceState state = stateService.getState(id);
             if ((state != InstanceState.STOPPED && state != InstanceState.ERROR) || processService.isRunning(id)) {

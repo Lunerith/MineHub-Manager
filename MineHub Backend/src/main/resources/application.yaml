@@ -78,6 +78,9 @@ logging:
 # 项目配置
 minehub:
   data-directory: ${MINEHUB_DATA_DIR:./data}
+  backup:
+    max-bytes: 1099511627776
+    max-entries: 1000000
   http-client:
     connect-timeout: 5s
     read-timeout: 30s

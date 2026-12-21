@@ -49,6 +49,7 @@ public class InstanceConfigService {
      */
     public InstanceConfigVO getConfig(Long id) throws IOException {
         synchronized (operationLocks.forInstance(id)) {
+            operationLocks.requireAvailable(id);
             InstanceEntity instance = requireInstance(id);
             Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
             configFiles.initializeIfAbsent(directory, instance);
@@ -66,6 +67,7 @@ public class InstanceConfigService {
      */
     public InstanceConfigVO updateEula(Long id, EulaUpdateDTO dto) throws IOException {
         synchronized (operationLocks.forInstance(id)) {
+            operationLocks.requireAvailable(id);
             InstanceEntity instance = requireInstance(id);
             Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
             configFiles.initializeIfAbsent(directory, instance);
@@ -84,6 +86,7 @@ public class InstanceConfigService {
      */
     public InstanceConfigVO updateProperties(Long id, PropertiesUpdateDTO dto) throws IOException {
         synchronized (operationLocks.forInstance(id)) {
+            operationLocks.requireAvailable(id);
             InstanceEntity instance = requireInstance(id);
             Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
             configFiles.initializeIfAbsent(directory, instance);

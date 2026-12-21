@@ -50,6 +50,11 @@ public class InstanceRecoveryService implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         for (InstanceEntity instance : instanceMapper.selectList(null)) {
             synchronized (locks.forInstance(instance.getId())) {
+                try { locks.requireAvailable(instance.getId()); }
+                catch (BusinessException exception) {
+                    states.markRecovery(instance.getId(), InstanceState.IDENTITY_UNCONFIRMED);
+                    continue;
+                }
                 recover(instance.getId());
             }
         }
@@ -123,6 +128,7 @@ public class InstanceRecoveryService implements ApplicationRunner {
      */
     public void confirmStopped(Long id) throws IOException {
         synchronized (locks.forInstance(id)) {
+            locks.requireAvailable(id);
             if (instanceMapper.selectById(id) == null) throw new BusinessException(ResultCode.NOT_FOUND, "实例不存在");
             synchronized (states) {
                 if (states.getState(id) != InstanceState.IDENTITY_UNCONFIRMED || sessions.isRunning(id)) {
