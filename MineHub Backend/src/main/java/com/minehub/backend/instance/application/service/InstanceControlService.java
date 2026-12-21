@@ -201,7 +201,7 @@ public class InstanceControlService {
         Long id = instance.getId();
         boolean alive = processService.stop(id);
         if (alive) {
-            log.warn("实例进程未能停止, 实例 ID: {}", id);
+            log.warn("实例重启失败, 原进程未能停止, 实例 ID: {}", id);
             if (stateService.getState(id) == InstanceState.STOPPING) stateService.markError(id);
             return;
         }
