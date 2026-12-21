@@ -2,6 +2,7 @@ package com.minehub.backend.instance.infrastructure.utils;
 
 import com.minehub.backend.common.infrastructure.utils.PathUtils;
 import com.minehub.backend.instance.infrastructure.constants.InstanceConstants;
+import com.minehub.backend.instance.infrastructure.persistence.entity.InstanceEntity;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -43,18 +44,17 @@ public class InstanceConfigFiles {
      * 缺少配置文件时写入默认内容, 已存在的文件保持不变
      *
      * @param directory 实例目录
-     * @param name      实例名称
-     * @param port      服务端口
+     * @param instance  实例信息
      * @throws IOException 文件写入失败
      */
-    public synchronized void initializeIfAbsent(Path directory, String name, int port) throws IOException {
+    public synchronized void initializeIfAbsent(Path directory, InstanceEntity instance) throws IOException {
         if (!Files.isRegularFile(directory.resolve(InstanceConstants.EULA_FILE), LinkOption.NOFOLLOW_LINKS)) {
             writeEula(directory, true);
         }
         if (!Files.isRegularFile(propertiesFile(directory), LinkOption.NOFOLLOW_LINKS)) {
             Map<String, String> defaults = new TreeMap<>();
-            defaults.put(InstanceConstants.SERVER_PORT_KEY, Integer.toString(port));
-            defaults.put(InstanceConstants.MOTD_KEY, name);
+            defaults.putAll(InstanceSettings.toProperties(instance));
+            defaults.put(InstanceConstants.MOTD_KEY, instance.getName());
             writeProperties(directory, defaults);
         }
     }
@@ -145,18 +145,57 @@ public class InstanceConfigFiles {
     }
 
     /**
-     * 将实例端口写入已有的服务端配置
+     * 合并实例受管属性并写入 JVM 内存参数
      *
      * @param directory 实例目录
-     * @param port      服务端口
-     * @throws IOException 文件读写失败
+     * @param instance  实例信息
+     * @throws IOException 配置文件写入失败
      */
-    public synchronized void updatePort(Path directory, int port) throws IOException {
-        if (!Files.isRegularFile(propertiesFile(directory), LinkOption.NOFOLLOW_LINKS)) return;
-
+    public synchronized void writeSettings(Path directory, InstanceEntity instance) throws IOException {
         Map<String, String> values = readProperties(directory);
-        values.put(InstanceConstants.SERVER_PORT_KEY, Integer.toString(port));
+        values.putAll(InstanceSettings.toProperties(instance));
         writeProperties(directory, values);
+        writeJvmArguments(directory, instance);
+    }
+
+    /**
+     * 写入 MineHub 管理的 JVM 参数文件
+     *
+     * @param directory 实例目录
+     * @param instance  实例信息
+     * @throws IOException 参数文件写入失败
+     */
+    public synchronized void writeJvmArguments(Path directory, InstanceEntity instance) throws IOException {
+        InstanceSettings.validate(instance);
+        Path temporary = temporaryFile(directory, "minehub-jvm.args");
+        Files.writeString(temporary, "-Xms" + instance.getInitialMemory() + "M\n-Xmx" + instance.getMaxMemory() + "M\n", StandardCharsets.UTF_8);
+        Files.move(temporary, directory.resolve("minehub-jvm.args"), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /**
+     * 读取原有 JVM 参数以支持失败回滚
+     *
+     * @param directory 实例目录
+     * @throws IOException 参数文件读取失败
+     */
+    public byte[] readJvmArguments(Path directory) throws IOException {
+        Path file = directory.resolve("minehub-jvm.args");
+        return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) ? Files.readAllBytes(file) : null;
+    }
+
+    /**
+     * 更新失败时恢复 JVM 参数文件
+     *
+     * @param directory 实例目录
+     * @param content   原始文件内容
+     * @param cause     原始异常
+     */
+    public synchronized void restoreJvmArguments(Path directory, byte[] content, Exception cause) {
+        try {
+            Path file = directory.resolve("minehub-jvm.args");
+            if (content == null) Files.deleteIfExists(file);
+            else Files.write(file, content);
+        } catch (IOException | RuntimeException exception) { cause.addSuppressed(exception); }
     }
 
     /**

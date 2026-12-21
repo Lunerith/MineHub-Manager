@@ -82,13 +82,21 @@ class InstanceEndpointTests {
         request("POST", "/instance", "{\"name\":\"主服\",\"coreId\":1,\"javaId\":99,\"port\":25565}", 404);
 
         JsonNode created = request("POST", "/instance",
-                "{\"name\":\"主服\",\"coreId\":1,\"javaId\":1,\"port\":25565,\"remark\":\"测试\"}", 200);
+                "{\"name\":\"主服\",\"coreId\":1,\"javaId\":1,\"port\":25565,\"remark\":\"测试\",\"gameMode\":\"creative\",\"difficulty\":\"hard\",\"whiteList\":true,\"onlineMode\":false,\"initialMemory\":768,\"maxMemory\":2048,\"maxPlayers\":30}", 200);
         long id = created.path("id").longValue();
         assertEquals("stopped", created.path("state").asString());
+        assertEquals("creative", created.path("gameMode").asString());
+        assertEquals("hard", created.path("difficulty").asString());
+        assertTrue(created.path("whiteList").booleanValue());
+        assertFalse(created.path("onlineMode").booleanValue());
+        assertEquals(768, created.path("initialMemory").intValue());
+        assertEquals(2048, created.path("maxMemory").intValue());
+        assertEquals(30, created.path("maxPlayers").intValue());
         assertEquals(0, request("GET", "/instance/" + id + "/logs", null, 200).path("lines").size());
         Path directory = dataDirectory.resolve("instances").resolve(Long.toString(id));
         assertTrue(Files.isRegularFile(directory.resolve(CORE_FILE)));
         assertEquals("core", Files.readString(directory.resolve(CORE_FILE)));
+        assertEquals("-Xms768M\n-Xmx2048M\n", Files.readString(directory.resolve("minehub-jvm.args")));
 
         request("POST", "/instance", "{\"name\":\"主服\",\"coreId\":1,\"javaId\":1,\"port\":25566}", 409);
         request("PATCH", "/core/1", "{\"fileName\":\"renamed.jar\"}", 409);
@@ -105,12 +113,19 @@ class InstanceEndpointTests {
         assertTrue(config.path("eula").booleanValue());
         assertEquals("25565", config.at("/properties/server-port").asString());
         assertEquals("主服", config.at("/properties/motd").asString());
+        assertEquals("creative", config.at("/properties/gamemode").asString());
+        assertEquals("hard", config.at("/properties/difficulty").asString());
+        assertEquals("true", config.at("/properties/white-list").asString());
+        assertEquals("false", config.at("/properties/online-mode").asString());
+        assertEquals("30", config.at("/properties/max-players").asString());
+        assertEquals(2048, jdbc.queryForObject("SELECT MAX_MEMORY FROM MC_INSTANCES WHERE ID = ?", Integer.class, id));
 
         request("PATCH", "/instance/" + id + "/config/properties",
-                "{\"properties\":{\"difficulty\":\"hard\",\"server-port\":\"25580\"}}", 200);
+                "{\"properties\":{\"difficulty\":\"normal\",\"server-port\":\"25580\"}}", 200);
         assertEquals(25580, request("GET", "/instance/" + id, null, 200).path("port").intValue());
         assertEquals("25580", request("GET", "/instance/" + id + "/config", null, 200).at("/properties/server-port").asString());
-        assertEquals("hard", request("GET", "/instance/" + id + "/config", null, 200).at("/properties/difficulty").asString());
+        assertEquals("normal", request("GET", "/instance/" + id, null, 200).path("difficulty").asString());
+        assertEquals("normal", jdbc.queryForObject("SELECT DIFFICULTY FROM MC_INSTANCES WHERE ID = ?", String.class, id));
 
         request("PATCH", "/instance/" + id + "/config/properties", "{\"properties\":{\"motd\":\"\"}}", 200);
         assertTrue(request("GET", "/instance/" + id + "/config", null, 200).at("/properties").path("motd").isMissingNode());
@@ -126,8 +141,22 @@ class InstanceEndpointTests {
         long secondId = second.path("id").longValue();
         request("PATCH", "/instance/" + secondId, "{\"name\":\"主服\",\"port\":25566}", 409);
 
-        JsonNode updated = request("PATCH", "/instance/" + id, "{\"name\":\"新主服\",\"port\":25570,\"remark\":\"改\"}", 200);
+        JsonNode updated = request("PATCH", "/instance/" + id, "{\"name\":\"新主服\",\"port\":25570,\"remark\":\"改\",\"gameMode\":\"adventure\",\"difficulty\":\"peaceful\",\"whiteList\":false,\"onlineMode\":true,\"initialMemory\":1024,\"maxMemory\":4096,\"maxPlayers\":50}", 200);
         assertEquals("新主服", updated.path("name").asString());
+        assertEquals("adventure", updated.path("gameMode").asString());
+        assertEquals("peaceful", updated.path("difficulty").asString());
+        assertFalse(updated.path("whiteList").booleanValue());
+        assertTrue(updated.path("onlineMode").booleanValue());
+        assertEquals(50, updated.path("maxPlayers").intValue());
+        assertEquals("-Xms1024M\n-Xmx4096M\n", Files.readString(directory.resolve("minehub-jvm.args")));
+        assertEquals("adventure", request("GET", "/instance/" + id + "/config", null, 200).at("/properties/gamemode").asString());
+        assertEquals("50", request("GET", "/instance/" + id + "/config", null, 200).at("/properties/max-players").asString());
+        request("PATCH", "/instance/" + id, "{\"name\":\"新主服\",\"port\":25570,\"initialMemory\":8192}", 400);
+        request("PATCH", "/instance/" + id, "{\"name\":\"新主服\",\"port\":25570,\"gameMode\":\"unknown\"}", 400);
+        request("PATCH", "/instance/" + id, "{\"name\":\"新主服\",\"port\":25570,\"maxPlayers\":0}", 400);
+        request("PATCH", "/instance/" + id + "/config/properties", "{\"properties\":{\"online-mode\":\"yes\"}}", 400);
+        request("PATCH", "/instance/" + id + "/config/properties", "{\"properties\":{\"gamemode\":\"\"}}", 400);
+        assertEquals(4096, request("GET", "/instance/" + id, null, 200).path("maxMemory").intValue());
         assertEquals(25570, updated.path("port").intValue());
         assertEquals("改", request("GET", "/instance/" + id, null, 200).path("remark").asString());
         assertEquals("25570", request("GET", "/instance/" + id + "/config", null, 200).at("/properties/server-port").asString());

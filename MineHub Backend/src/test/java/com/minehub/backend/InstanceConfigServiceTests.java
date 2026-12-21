@@ -42,7 +42,8 @@ class InstanceConfigServiceTests {
         InstanceOperationLocks locks = new InstanceOperationLocks();
         InstanceConfigService service = new InstanceConfigService(locks, mapper, files, new MineHubProperties(dataDirectory));
         Path directory = files.resolveDirectory(dataDirectory, 1L);
-        files.initializeIfAbsent(directory, "主服", 25565);
+        files.initializeIfAbsent(directory, InstanceEntity.builder().name("主服").port(25565).build());
+        when(mapper.update(isNull(InstanceEntity.class), org.mockito.ArgumentMatchers.<com.baomidou.mybatisplus.core.conditions.Wrapper<InstanceEntity>>any())).thenReturn(1);
 
         CountDownLatch reading = new CountDownLatch(1);
         CountDownLatch proceed = new CountDownLatch(1);

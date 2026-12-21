@@ -66,7 +66,7 @@ class InstanceServiceTests {
         try (var ids = mockStatic(IdWorker.class)) {
             ids.when(IdWorker::getId).thenReturn(1L);
             assertThrows(FileAlreadyExistsException.class,
-                    () -> service.create(new InstanceCreateDTO("主服", 2L, 3L, 25565, null)));
+                    () -> service.create(new InstanceCreateDTO("主服", 2L, 3L, 25565, null, null, null, null, null, null, null, null)));
         }
         assertEquals("existing", Files.readString(marker));
         verify(mapper, never()).insert(any(InstanceEntity.class));

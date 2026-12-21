@@ -17,6 +17,7 @@ import com.minehub.backend.instance.infrastructure.persistence.entity.InstanceEn
 import com.minehub.backend.instance.infrastructure.persistence.mapper.InstanceMapper;
 import com.minehub.backend.instance.infrastructure.process.AgentSessionService;
 import com.minehub.backend.instance.infrastructure.utils.InstanceConfigFiles;
+import com.minehub.backend.instance.infrastructure.utils.InstanceSettings;
 import com.minehub.backend.instance.interfaces.dto.InstanceCreateDTO;
 import com.minehub.backend.instance.interfaces.dto.InstanceUpdateDTO;
 import com.minehub.backend.instance.interfaces.vo.InstanceVO;
@@ -106,7 +107,6 @@ public class InstanceService {
             Files.createDirectory(directory);
             try {
                 Files.copy(source, directory.resolve(core.getFileName()));
-                configFiles.initializeIfAbsent(directory, name, dto.port());
 
                 InstanceEntity entity = InstanceEntity.builder()
                         .id(id)
@@ -114,8 +114,17 @@ public class InstanceService {
                         .coreId(core.getId())
                         .javaId(runtime.getId())
                         .port(dto.port())
+                        .gameMode(dto.gameMode())
+                        .difficulty(dto.difficulty())
+                        .whiteList(dto.whiteList())
+                        .onlineMode(dto.onlineMode())
+                        .initialMemory(dto.initialMemory())
+                        .maxMemory(dto.maxMemory())
+                        .maxPlayers(dto.maxPlayers())
                         .remark(dto.remark())
                         .build();
+                configFiles.initializeIfAbsent(directory, entity);
+                configFiles.writeSettings(directory, entity);
                 if (instanceMapper.insert(entity) != 1) throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "实例信息保存失败");
                 stateService.initialize(id);
                 return InstanceAssembler.toVO(entity, InstanceState.STOPPED);
@@ -132,7 +141,7 @@ public class InstanceService {
     }
 
     /**
-     * 更新实例名称, 端口和备注
+     * 更新实例信息并同步服务端配置与 JVM 参数
      *
      * @param id           实例 ID
      * @param dto          实例更新请求
@@ -147,38 +156,44 @@ public class InstanceService {
                 throw new BusinessException(ResultCode.CONFLICT, "实例名称已存在");
             }
 
-            // 先同步配置文件中的端口, 数据库失败时恢复原内容
-            boolean portChanged = !dto.port().equals(entity.getPort());
-            Path directory = null;
-            byte[] snapshot = null;
-            if (portChanged) {
-                directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
-                snapshot = configFiles.readPropertiesBytes(directory);
-                configFiles.updatePort(directory, dto.port());
-            }
-
+            InstanceEntity updatedEntity = entity.toBuilder().name(name).port(dto.port()).remark(dto.remark()).build();
+            if (dto.gameMode() != null) updatedEntity.setGameMode(dto.gameMode());
+            if (dto.difficulty() != null) updatedEntity.setDifficulty(dto.difficulty());
+            if (dto.whiteList() != null) updatedEntity.setWhiteList(dto.whiteList());
+            if (dto.onlineMode() != null) updatedEntity.setOnlineMode(dto.onlineMode());
+            if (dto.initialMemory() != null) updatedEntity.setInitialMemory(dto.initialMemory());
+            if (dto.maxMemory() != null) updatedEntity.setMaxMemory(dto.maxMemory());
+            if (dto.maxPlayers() != null) updatedEntity.setMaxPlayers(dto.maxPlayers());
+            InstanceSettings.validate(updatedEntity);
+            Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
+            byte[] snapshot = configFiles.readPropertiesBytes(directory);
+            byte[] jvmSnapshot = configFiles.readJvmArguments(directory);
             try {
+                configFiles.writeSettings(directory, updatedEntity);
                 int updated = instanceMapper.update(null, Wrappers.<InstanceEntity>lambdaUpdate()
                         .eq(InstanceEntity::getId, id)
                         .eq(InstanceEntity::getName, entity.getName())
                         .set(InstanceEntity::getName, name)
                         .set(InstanceEntity::getPort, dto.port())
+                        .set(InstanceEntity::getGameMode, updatedEntity.getGameMode())
+                        .set(InstanceEntity::getDifficulty, updatedEntity.getDifficulty())
+                        .set(InstanceEntity::getWhiteList, updatedEntity.getWhiteList())
+                        .set(InstanceEntity::getOnlineMode, updatedEntity.getOnlineMode())
+                        .set(InstanceEntity::getInitialMemory, updatedEntity.getInitialMemory())
+                        .set(InstanceEntity::getMaxMemory, updatedEntity.getMaxMemory())
+                        .set(InstanceEntity::getMaxPlayers, updatedEntity.getMaxPlayers())
                         .set(InstanceEntity::getRemark, dto.remark())
                         .set(InstanceEntity::getUpdateTime, LocalDateTime.now()));
                 if (updated != 1) throw new BusinessException(ResultCode.CONFLICT, "实例信息已发生变化");
-            } catch (RuntimeException exception) {
-                if (portChanged) configFiles.restoreProperties(directory, snapshot, exception);
-
-                // 并发修改为同名实例时由唯一约束兜底
+            } catch (IOException | RuntimeException exception) {
+                configFiles.restoreProperties(directory, snapshot, exception);
+                configFiles.restoreJvmArguments(directory, jvmSnapshot, exception);
                 if (exception instanceof DataAccessException && nameExists(name)) {
                     throw new BusinessException(ResultCode.CONFLICT, "实例名称已存在");
                 }
                 throw exception;
             }
-
-            entity.setName(name);
-            entity.setPort(dto.port());
-            entity.setRemark(dto.remark());
+            entity = updatedEntity;
             return InstanceAssembler.toVO(entity, stateService.getState(id));
         }
     }

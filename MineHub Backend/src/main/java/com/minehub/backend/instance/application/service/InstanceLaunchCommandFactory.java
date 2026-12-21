@@ -70,6 +70,7 @@ public class InstanceLaunchCommandFactory {
         Path java = root.resolve(runtime.getJavaPath());
         List<String> command = new ArrayList<>();
         command.add(java.toString());
+        configFiles.writeJvmArguments(directory, instance);
         if (CoreConstants.FORGE.equalsIgnoreCase(core.getCoreType())) {
             Path userArgs = directory.resolve("user_jvm_args.txt");
             try {
@@ -79,9 +80,11 @@ public class InstanceLaunchCommandFactory {
                 }
                 command.add("@" + userArgs);
             } catch (NoSuchFileException ignored) { }
+            command.add("@" + directory.resolve("minehub-jvm.args"));
             command.add("-Dterminal.jline=false");
             command.add("@" + forgeArguments(directory, core.getVersion()));
         } else {
+            command.add("@" + directory.resolve("minehub-jvm.args"));
             command.add("-jar");
             command.add(core.getFileName());
             if (CoreConstants.PAPER.equalsIgnoreCase(core.getCoreType())) command.add("--nojline");

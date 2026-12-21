@@ -218,6 +218,7 @@ class InstanceControlServiceTests {
         @SuppressWarnings("unchecked") ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
         verify(processService, timeout(3000)).start(eq(1L), any(), command.capture(), any(), any(), any());
         assertTrue(command.getValue().contains("--nojline"));
+        assertTrue(command.getValue().indexOf("@" + instanceDirectory.resolve("minehub-jvm.args")) < command.getValue().indexOf("-jar"));
     }
 
     /** 验证 Forge 控制台参数位于 Java 启动参数中 */

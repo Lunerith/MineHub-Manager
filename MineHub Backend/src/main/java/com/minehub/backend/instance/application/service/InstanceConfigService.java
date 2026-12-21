@@ -8,6 +8,7 @@ import com.minehub.backend.instance.infrastructure.constants.InstanceConstants;
 import com.minehub.backend.instance.infrastructure.persistence.entity.InstanceEntity;
 import com.minehub.backend.instance.infrastructure.persistence.mapper.InstanceMapper;
 import com.minehub.backend.instance.infrastructure.utils.InstanceConfigFiles;
+import com.minehub.backend.instance.infrastructure.utils.InstanceSettings;
 import com.minehub.backend.instance.interfaces.dto.EulaUpdateDTO;
 import com.minehub.backend.instance.interfaces.dto.PropertiesUpdateDTO;
 import com.minehub.backend.instance.interfaces.vo.InstanceConfigVO;
@@ -50,7 +51,7 @@ public class InstanceConfigService {
         synchronized (operationLocks.forInstance(id)) {
             InstanceEntity instance = requireInstance(id);
             Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
-            configFiles.initializeIfAbsent(directory, instance.getName(), instance.getPort());
+            configFiles.initializeIfAbsent(directory, instance);
             return read(directory);
         }
     }
@@ -67,14 +68,14 @@ public class InstanceConfigService {
         synchronized (operationLocks.forInstance(id)) {
             InstanceEntity instance = requireInstance(id);
             Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
-            configFiles.initializeIfAbsent(directory, instance.getName(), instance.getPort());
+            configFiles.initializeIfAbsent(directory, instance);
             configFiles.writeEula(directory, dto.eula());
             return read(directory);
         }
     }
 
     /**
-     * 合并更新服务端配置, 修改 server-port 时同步实例端口
+     * 合并更新服务端配置并同步实例受管字段
      *
      * @param id           实例 ID
      * @param dto          配置合并请求
@@ -85,10 +86,10 @@ public class InstanceConfigService {
         synchronized (operationLocks.forInstance(id)) {
             InstanceEntity instance = requireInstance(id);
             Path directory = configFiles.resolveDirectory(mineHubProperties.getDataDirectory(), id);
-            configFiles.initializeIfAbsent(directory, instance.getName(), instance.getPort());
+            configFiles.initializeIfAbsent(directory, instance);
 
             Map<String, String> properties = new TreeMap<>(configFiles.readProperties(directory));
-            properties.putIfAbsent(InstanceConstants.SERVER_PORT_KEY, Integer.toString(instance.getPort()));
+            InstanceSettings.toProperties(instance).forEach(properties::putIfAbsent);
 
             for (Map.Entry<String, String> entry : dto.properties().entrySet()) {
                 String key = entry.getKey();
@@ -107,23 +108,27 @@ public class InstanceConfigService {
                 }
             }
 
-            int port = parsePort(properties.get(InstanceConstants.SERVER_PORT_KEY));
+            InstanceEntity updatedInstance = instance.toBuilder().build();
+            InstanceSettings.applyProperties(updatedInstance, properties);
             byte[] snapshot = configFiles.readPropertiesBytes(directory);
-            configFiles.writeProperties(directory, properties);
-
-            // 配置文件写入成功后同步实例端口, 数据库失败时恢复文件
-            if (port != instance.getPort()) {
-                try {
+            try {
+                configFiles.writeProperties(directory, properties);
+                if (!InstanceSettings.toProperties(instance).equals(InstanceSettings.toProperties(updatedInstance))) {
                     int updated = instanceMapper.update(null, Wrappers.<InstanceEntity>lambdaUpdate()
                             .eq(InstanceEntity::getId, id)
                             .eq(InstanceEntity::getPort, instance.getPort())
-                            .set(InstanceEntity::getPort, port)
+                            .set(InstanceEntity::getPort, updatedInstance.getPort())
+                            .set(InstanceEntity::getGameMode, updatedInstance.getGameMode())
+                            .set(InstanceEntity::getDifficulty, updatedInstance.getDifficulty())
+                            .set(InstanceEntity::getWhiteList, updatedInstance.getWhiteList())
+                            .set(InstanceEntity::getOnlineMode, updatedInstance.getOnlineMode())
+                            .set(InstanceEntity::getMaxPlayers, updatedInstance.getMaxPlayers())
                             .set(InstanceEntity::getUpdateTime, LocalDateTime.now()));
                     if (updated != 1) throw new BusinessException(ResultCode.CONFLICT, "实例信息已发生变化");
-                } catch (RuntimeException exception) {
-                    configFiles.restoreProperties(directory, snapshot, exception);
-                    throw exception;
                 }
+            } catch (IOException | RuntimeException exception) {
+                configFiles.restoreProperties(directory, snapshot, exception);
+                throw exception;
             }
             return read(directory);
         }
@@ -136,23 +141,6 @@ public class InstanceConfigService {
      */
     private InstanceConfigVO read(Path directory) throws IOException {
         return new InstanceConfigVO(configFiles.readEula(directory), configFiles.readProperties(directory));
-    }
-
-    /**
-     * 校验并解析服务端口
-     *
-     * @param value 端口配置值
-     */
-    private int parsePort(String value) {
-        int port;
-        try { port = Integer.parseInt(value.trim()); }
-        catch (NumberFormatException exception) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "server-port 无效");
-        }
-        if (port < InstanceConstants.MIN_PORT || port > InstanceConstants.MAX_PORT) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "server-port 无效");
-        }
-        return port;
     }
 
     /**
